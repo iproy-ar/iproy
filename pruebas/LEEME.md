@@ -85,6 +85,7 @@ Resultados del 23-11-2026 (Inventario: planillas, estados y códigos que siguen 
 | `paneles.sh` | señales por el bus, estados de las tarjetas, historial, armado de paneles, quién ve cada uno | 38/38 |
 | `iot.sh` | Ola 4: fuentes de datos externas (servidor JSON simulado), lecturas y eventos sin repetir, historial, áreas con reglas por perfil y organización, paneles de energía, equipos, sinóptico y eventos, curvas, informe y paquetes | 56/56 |
 | `nucleo17.sh` | permisos propios por usuario, archivos de la aplicación instalable y vigía PIM (cada cambio una sola vez) | 33/33 |
+| `intercambio.sh` | Un nodo iniciado con `migracion`, `stock` y `preventivos`; `php` con pdo_mysql (o `PHP="<nodo>/runtime/linux-x64/frankenphp php-cli"`), `unzip` y el cliente `mariadb`. Arma un paquete de un sistema de origen inventado desde una base temporal (`intercambio_paquete.php`); lo que carga queda en el nodo con un sufijo al azar | `bash pruebas/intercambio.sh <nodo>` |
 
 Las anteriores, sobre el mismo nodo: unitarias 54/54, pim 70/70, negativas 36/36, nucleo16 45/45, mem 28/28, industrial 16/16. `colmena.sh` 20/20 y `cola.sh` 33/33 entre dos nodos 1.7.0 en un mismo equipo, con hub local.
 

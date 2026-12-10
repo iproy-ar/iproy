@@ -1,6 +1,29 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Cambios
 
+## 1.8.0 · 09-12-2026 — Intercambio de datos con otros sistemas, en los dos sentidos
+
+Un nodo puede empezar a trabajar con **todo** lo que tiene otro sistema de mantenimiento (servicios, empresas, equipos, instalaciones, órdenes, plan preventivo, pañol y usuarios) a partir de un solo archivo, y devolverle lo que cambió. El formato, `pim-intercambio/1`, está en [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md). Un nodo 1.6.x o 1.7.0 se actualiza sin perder datos (Configuración › Actualizaciones o `actualizar <paquete.zip>`): la única migración nueva agrega una tabla.
+
+### 09-12-2026 — Módulo `intercambio` 1.0.0 (Configuración › Intercambio)
+
+- **El paquete:** un `.zip` con la estructura de cada base, los datos de cada tabla en MySQL comprimido (una sentencia `INSERT` por línea, con valores de forma fija: quien lee no interpreta SQL), una planilla por base y un manifiesto con el SHA-256 de cada archivo. Nunca viajan claves, tokens ni claves privadas; el manifiesto dice qué tabla y qué columna quedó afuera y por qué.
+- **Traer de otro sistema:** se sube en partes, se verifica archivo por archivo y, si el paquete trae `traduccion.json`, ofrece un paso por cada cosa que sabe cargar. La traducción la escribe el sistema que exporta (qué tabla es qué, qué columna va a qué campo, cómo se unen las tablas y qué significa cada valor): el módulo no nombra a ningún otro sistema.
+  - Cada paso se **simula** (no escribe) y después se **carga**; repetir no duplica y solo entra lo que cambió en el origen.
+  - Servicios, empresas, equipos, instalaciones, órdenes y preventivos los carga el Servidor PIM con las validaciones y las tablas de equivalencias de `migracion`.
+  - Insumos del pañol con su código de origen; se crean las categorías, subcategorías y marcas que falten y la existencia se iguala a la del origen con un comprobante de ajuste.
+  - Usuarios por correo, con una clave al azar y «cambiar la clave al entrar». Nadie entra con la contraseña del otro sistema.
+- **Solo lectura y «tomar el control»:** lo traído queda como de otro sistema, de solo lectura, y cada carga nueva lo actualiza. Cuando el nodo pasa a ser el lugar de trabajo, el administrador toma el control de las órdenes (abiertas o todas): se atienden y se cierran en el nodo y una carga posterior ya no las pisa.
+- **Paquete de vuelta:** las órdenes de ese sistema que alguien cambió en el nodo, con la tabla, las columnas y los valores que el sistema de origen dijo aceptar. Es un paquete del mismo formato, para importar en modo «actualizar».
+- **Exportar el nodo:** las bases del núcleo y del Servidor PIM en el mismo formato, por pasos y con descarga. No reemplaza al respaldo del lanzador.
+- `migracion` 1.3.0: origen nuevo «paquete» (las filas ya traducidas de un paquete de intercambio).
+- Servidor PIM: operación de administración `adoptar` (`pim/admin/migrar.php`), que pasa a propias del nodo las órdenes traídas de otro sistema, de a tandas.
+- Prueba nueva `pruebas/intercambio.sh` (68 comprobaciones con un sistema de origen inventado: permisos, subida en partes, paquete dañado, archivo que no es un paquete, simular, cargar, repetir, existencias que suben y bajan, solo lectura, tomar el control, vuelta, exportación del nodo y que ningún secreto viaje).
+
+Verificado el 09-12-2026 sobre un nodo recién creado: `intercambio.sh` 68, `migracion.sh` 115, `pim.sh` 71, `nucleo16.sh` 45, `nucleo17.sh` 33, `requerimientos.sh` 56, `preventivos.sh` 14, `panol.sh` 91, `negativas.sh` 36, `auditoria.sh` 37, `reportes.sh` 115, `notificaciones.sh` 58, `paneles.sh` 38, `widgets.sh` 85, `actualizacion.sh` 25 y `unitarias.php` 97, todas sin fallas. `inventario.sh` (64 de 66) y `plan_semanal.sh` (51 de 57) dieron lo mismo en un nodo 1.7.0 sin cambios en ese mismo equipo: dependen de la zona horaria y de la hora del entorno (ver `pruebas/LEEME.md`).
+
+Con un paquete real del sistema anterior (164 tablas, unas 336 mil filas, 46 MB): verificación de los 164 archivos sin daños y carga completa de servicios, empresas, equipos, instalaciones, órdenes, preventivos, pañol y usuarios en menos de un minuto; la segunda carga, todo igual.
+
 ## 1.7.0 · 23-11-2026 — Gestión de mantenimiento completa, colmena en malla y actualizaciones sobre lo instalado
 
 Primera versión publicada después de la 1.6.2: incluye la 1.6.3 (cola de salida de la colmena, nunca publicada sola) y todo lo armado y verificado entre el 20 y el 23-11-2026. Un nodo 1.6.x se actualiza sin perder datos con `instalador/actualizar-linux.sh` (y, desde esta versión, desde la propia aplicación): las migraciones de la base solo agregan.

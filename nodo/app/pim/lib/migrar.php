@@ -92,6 +92,31 @@ function migrar_lote(string $destino, array $filas, bool $simular, bool $soloNue
     return ['destino' => $destino, 'simulado' => $simular, 'filas' => count($filas), 'cuenta' => $c, 'errores' => $err];
 }
 
+/**
+ * 1.8.0 · Tomar el control de las órdenes traídas de otro sistema: pasan a gestionarse en este nodo (dejan de ser de solo lectura) y una
+ * carga posterior ya no las pisa («propias»). No cambia ningún dato de la orden: queda una versión nueva con el motivo.
+ * $cuales: 'abiertas' (ni terminadas, ni rechazadas, ni anuladas) | 'todas'. Trabaja por tandas y devuelve cuántas quedan.
+ */
+function mig_adoptar(string $cuales, bool $simular, int $tanda = 500): array {
+    if (!in_array($cuales, ['abiertas', 'todas'], true)) throw new Fallo(422, 'invalid', 'cuales: abiertas | todas');
+    $w = "origen = 'legado'" . ($cuales === 'abiertas' ? " AND estado_negocio NOT IN ('finalizada', 'conformada', 'rechazada', 'anulada')" : '');
+    $p = pdo(); $tot = (int) $p->query("SELECT COUNT(*) FROM pim_orden WHERE $w")->fetchColumn(); $n = 0;
+    if ($simular || $tot === 0) return ['cuales' => $cuales, 'simulado' => $simular, 'adoptadas' => 0, 'quedan' => $tot];
+    $ids = $p->query("SELECT id FROM pim_orden WHERE $w ORDER BY id LIMIT " . max(1, min(1000, $tanda)))->fetchAll(\PDO::FETCH_COLUMN);
+    $p->beginTransaction();
+    try {
+        foreach ($ids as $id) {
+            $r = fila('pim_orden', (string) $id, true); if (!$r || $r['origen'] !== 'legado') continue;
+            aplicar_cambios('pim_orden', (string) $id, ['origen' => 'pim', 'origen_huella' => null]);
+            $res = task_fhir(fila('pim_orden', (string) $id));
+            guardar_version('Task', (string) $id, (int) $res['meta']['versionId'], 'update', CLIENTE_MIGRADOR, $res, 'Pasa a gestionarse en este nodo (antes venía de una carga)');
+            $n++;
+        }
+        $p->commit();
+    } catch (\Throwable $e) { if ($p->inTransaction()) $p->rollBack(); throw $e; }
+    return ['cuales' => $cuales, 'simulado' => false, 'adoptadas' => $n, 'quedan' => $tot - $n];
+}
+
 /** Ajustes del nodo que el administrador cambia desde la pantalla. Solo los de esta lista. */
 function mig_ajustes(?array $cambio = null): array {
     $f = datos() . '/config.json'; $u = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];

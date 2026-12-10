@@ -44,7 +44,7 @@ const PROTEGIDO = [                                  // nunca se renombran (est�
 ];
 const PLANTILLAS = [
     'gestion-mantenimiento' => ['descripcion' => 'Gestión de mantenimiento completa: órdenes, solicitudes, inventario, stock del pañol, preventivos, alarmas ISA-18.2, telemetría, MQTT, Modbus, equipos médicos por IHE MEM-DMC y migración de datos de otros sistemas.',
-                                'modulos' => ['pim', 'stock', 'telemetria', 'alarmas', 'preventivos', 'mqtt', 'modbus', 'mem', 'migracion']],
+                                'modulos' => ['pim', 'stock', 'telemetria', 'alarmas', 'preventivos', 'mqtt', 'modbus', 'mem', 'migracion', 'intercambio']],
     'mantenimiento-basico'  => ['descripcion' => 'Órdenes, solicitudes, inventario, stock del pañol y preventivos (sin integración industrial).',
                                 'modulos' => ['pim', 'stock', 'preventivos']],
     'monitoreo-industrial'  => ['descripcion' => 'Telemetría, alarmas ISA-18.2, MQTT y Modbus sobre el inventario PIM (tipo SCADA liviano).',
@@ -360,7 +360,10 @@ function cmd_actualizar(array $o): void {
     $activos = array_map('basename', glob("$dir/modulos/*", GLOB_ONLYDIR) ?: []);
     $sumar = array_values(array_filter(array_map('trim', explode(',', (string) ($o['sumar'] ?? '')))));
     foreach ($sumar as $id) if (!isset($req[$id])) { borrar($tmp); salir("--sumar: no existe el módulo «{$id}» (" . implode(', ', array_keys($req)) . ')'); }
-    $quiero = array_values(array_unique(array_merge(array_filter($activos, fn($id) => isset($req[$id])), $sumar)));
+    // 1.8.0: un módulo que esta versión trae por primera vez (no estaba ni activo ni disponible) y que la plantilla del producto incluye se activa solo
+    $conocidos = array_merge($activos, array_map('basename', glob("$dir/modulos.disponibles/*", GLOB_ONLYDIR) ?: []));
+    $estrenos = array_values(array_diff(array_map('basename', glob("$nuevo/modulos/*", GLOB_ONLYDIR) ?: []), $conocidos));
+    $quiero = array_values(array_unique(array_merge(array_filter($activos, fn($id) => isset($req[$id])), $sumar, $estrenos)));
     for ($i = 0; $i < count($quiero); $i++) foreach ($req[$quiero[$i]] ?? [] as $r) if (isset($req[$r]) && !in_array($r, $quiero, true)) $quiero[] = $r;
     // 3) el código anterior se guarda al lado; el nuevo ocupa su lugar
     $bk = "$dir.codigo-anterior-" . gmdate('Ymd-His'); mkdir($bk, 0755, true);   // hora UTC: el nombre ordena igual con cualquier zona horaria
@@ -377,7 +380,9 @@ function cmd_actualizar(array $o): void {
     // 4) lo propio del producto: su logo, la fecha de incubación, su versión y su fuente
     foreach (['logo.png', 'logo-512.png'] as $l) if (is_file("$bk/app/app/$l")) copy("$bk/app/app/$l", "$dir/app/app/$l");
     $np = json_decode((string) file_get_contents("$dir/producto.json"), true) ?: [];
-    foreach (['incubado', 'version', 'descripcion', 'fuente'] as $k) if (isset($pj[$k])) $np[$k] = $pj[$k];
+    // el producto base toma la versión del código nuevo; uno incubado conserva la suya (la del código base va en «base»)
+    $propio = strcasecmp($nombre, (string) ($base['nombre'] ?? '')) === 0 ? ['incubado'] : ['incubado', 'version', 'descripcion', 'fuente'];
+    foreach ($propio as $k) if (isset($pj[$k])) $np[$k] = $pj[$k];
     $np['actualizado'] = date('c');
     file_put_contents("$dir/producto.json", json_encode($np, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
     foreach (array_merge(glob("$dir/*.sh") ?: [], glob("$dir/tools/*.sh") ?: []) as $sh) @chmod($sh, 0755);

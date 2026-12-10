@@ -1,0 +1,16 @@
+{
+  "id": "intercambio",
+  "nombre": "Intercambio de datos",
+  "version": "1.0.0",
+  "abi": 1,
+  "nucleo": ">=1.8 <2.0",
+  "estabilidad": "pruebas",
+  "licencia": "AGPL-3.0-or-later",
+  "descripcion": "Paquetes «pim-intercambio/1»: un .zip con todas las bases de un sistema de mantenimiento (estructura, datos de cada tabla en MySQL comprimido, una planilla por base y un manifiesto con el SHA-256 de cada archivo). El nodo trae un paquete de otro sistema, lo verifica y, si el paquete dice cómo leer sus tablas (traduccion.json), carga servicios, empresas, equipos, instalaciones, órdenes, plan preventivo, pañol y usuarios con simulación previa y sin duplicar al repetir. También exporta sus propias bases en el mismo formato y arma el paquete de vuelta con las órdenes que cambiaron en el nodo. Nunca viajan claves ni tokens.",
+  "requiere": ["pim", "migracion"],
+  "lib": "lib.php",
+  "rutas": "rutas.php",
+  "capacidades": { "intercambio.usar": [] },
+  "ui": { "script": "ui.js", "orden": 99 },
+  "config_defecto": {}
+}

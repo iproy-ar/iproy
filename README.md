@@ -19,7 +19,7 @@
 |---|---|---|
 | **Estándar PIM** | **0.9.4** (borrador) | La especificación (`especificacion/`): perfiles FHIR, estados, terminologías. Es lo que debe cumplir cualquier software compatible. |
 | **API PIM** | **1.3.1** | El contrato OpenAPI (`api/`). Implementa el estándar 0.9.4. |
-| **Software iProy** | **1.7.0** | El nodo, la incubadora y la aplicación (`nodo/`, `incubadora/`). Implementa la API. Desde esta versión se actualiza sobre lo instalado, desde la propia aplicación. |
+| **Software iProy** | **1.8.0** | El nodo, la incubadora y la aplicación (`nodo/`, `incubadora/`). Implementa la API. Se actualiza sobre lo instalado, desde la propia aplicación, y desde esta versión trae y lleva todas sus bases en un paquete de intercambio. |
 
 El estándar sigue en 0.9.x a propósito: la 1.0 de un estándar significa «estable, no cambia sin un proceso formal», y llega cuando estén completos los perfiles del nivel Intermedio (PRV, ENS, KPI) y lo hayan probado otros hospitales. El software ya está en 1.x porque funciona y pasa todas las pruebas. Explicado para no técnicos: https://iproy.com.ar/pim/conoce#tres-versiones-tres-cosas-distintas
 >
@@ -107,7 +107,7 @@ Cada mensaje entre nodos va **firmado (ed25519)** y **sellado (X25519)** de extr
 
 La autorización la da el vínculo, y los permisos los aplica el Servidor PIM del nodo que recibe, según el rol que su administrador le dio al otro nodo. Cada operación queda en el Provenance con el nodo como autor.
 
-## Estado (v1.7.0 · 23-11-2026)
+## Estado (v1.8.0 · 09-12-2026)
 
 Las pruebas de la 1.7.0, con sus resultados, están en [pruebas/LEEME.md](pruebas/LEEME.md): las 16 suites de un nodo, la colmena en malla con tres nodos, el Inventario (`inventario.sh`) y la actualización sobre lo instalado (`actualizacion.sh`, también sobre un producto incubado). La tabla de abajo es la de la 1.1.0, comparada con un producto derivado.
 
@@ -144,6 +144,7 @@ Lo pendiente y los límites conocidos están en [docs/HOJA_DE_RUTA.md](docs/HOJA
 - **Sitio de capacitación y divulgación:** https://iproy.com.ar/pim — lecciones por rol, manuales, planos, casos, API, foro y reseñas.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): el núcleo explicado con analogías de Linux.
 - [docs/COLMENA.md](docs/COLMENA.md): especificación del protocolo `colmena/1` y del hub.
+- [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md): el paquete `pim-intercambio/1` para traer todas las bases de otro sistema, exportar las del nodo y devolver lo que cambió.
 - [docs/MODULOS.md](docs/MODULOS.md): cómo escribir un módulo, con el manifiesto, el ABI y los puntos de enganche.
 - [docs/INDUSTRIAL.md](docs/INDUSTRIAL.md): MQTT, Modbus, alarmas ISA-18.2, OPC UA y Sparkplug.
 - [docs/IHE.md](docs/IHE.md): alineación con IHE (mCSD, XDW, MEM-DMC, Integration Statement) y lo que queda pendiente.

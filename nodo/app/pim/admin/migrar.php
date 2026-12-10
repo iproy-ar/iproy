@@ -30,7 +30,11 @@ try {
     $a = (string) ($j['accion'] ?? '');
     if ($a === 'ajustes') { echo json_encode(['ok' => true, 'ajustes' => mig_ajustes(isset($j['cambio']) && is_array($j['cambio']) ? $j['cambio'] : null)]); exit; }
     if ($a === 'catalogo') { echo json_encode(['ok' => true, 'estados' => array_keys(ESTADOS_ORDEN), 'con_motivo' => CON_MOTIVO, 'tipos' => TIPOS_MANT, 'prioridades' => PRIORIDADES, 'sistemas' => SISTEMAS, 'bandas' => banda_prioridad()], JSON_UNESCAPED_UNICODE); exit; }
-    if ($a !== 'lote') throw new Fallo(422, 'invalid', 'accion: lote | ajustes | catalogo');
+    if ($a === 'adoptar') {   // 1.8.0: las órdenes traídas pasan a gestionarse en este nodo
+        $lk = fopen(raiz() . '/data/pim/run/importar.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX)) throw new Fallo(409, 'conflict', 'hay otra carga en curso');
+        @set_time_limit(300); echo json_encode(['ok' => true] + mig_adoptar((string) ($j['cuales'] ?? ''), !empty($j['simular'])), JSON_UNESCAPED_UNICODE); exit;
+    }
+    if ($a !== 'lote') throw new Fallo(422, 'invalid', 'accion: lote | adoptar | ajustes | catalogo');
     $lock = fopen(raiz() . '/data/pim/run/importar.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX)) throw new Fallo(409, 'conflict', 'hay otra carga en curso');
     @set_time_limit(300);
