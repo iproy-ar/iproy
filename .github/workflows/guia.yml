@@ -31,8 +31,9 @@ jobs:
       - name: Publicar guía (HL7 IG Publisher)
         working-directory: especificacion
         run: |
-          curl -L -o publisher.jar https://github.com/HL7/fhir-ig-publisher/releases/latest/download/publisher.jar
-          java -jar publisher.jar -ig .
+          # Versión fija para que no cambie sola; la actual exige declarar que se confía en la plantilla base de HL7
+          curl -fL -o publisher.jar https://github.com/HL7/fhir-ig-publisher/releases/download/3.0.11/publisher.jar
+          java -jar publisher.jar -ig . -trust-template fhir.base.template
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with: { path: especificacion/output }
