@@ -18,7 +18,7 @@ import threading, time, urllib.request, webbrowser, zipfile
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-VERSION = '1.7.0'   # la del código que baja de GitHub (tag v1.7.0); con IPROY_INST_CODIGO instala ese ZIP o carpeta
+VERSION = '1.8.0'   # la del código que baja de GitHub (tag v1.8.0); con IPROY_INST_CODIGO instala ese ZIP o carpeta
 TAG = 'v' + VERSION
 URL_CODIGO = f'https://github.com/iproy-ar/iproy/archive/refs/tags/{TAG}.zip'
 FRANKEN = {'url': 'https://github.com/php/frankenphp/releases/download/v1.13.3/frankenphp-linux-x86_64',

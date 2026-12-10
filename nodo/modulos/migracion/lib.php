@@ -180,6 +180,9 @@ function leer_origen(array $o, array $cfg): array {
         case 'csv': $t = ($o['subida'] ?? '') !== '' ? (string) file_get_contents(ruta_subida((string) $o['subida'], true)) : (string) ($o['texto'] ?? ''); if (trim($t) === '') throw new Fallo(422, 'El archivo está vacío'); if (strlen($t) > (int) $cfg['max_bytes']) throw new Fallo(422, 'El archivo es demasiado grande'); return de_csv($t, $max);
         case 'url': return de_csv(de_url(trim((string) ($o['url'] ?? '')), $cfg), $max);
         case 'mysql': return de_mysql($o, $max);
+        // 1.3.0: una tabla de un paquete de intercambio ya traído y verificado (lo usa el módulo «intercambio»; no se elige desde esta pantalla)
+        case 'paquete': \Nucleo\incluir('intercambio'); [$cols, $rs] = \Modulos\Intercambio\origen_migracion($o);
+            if (count($rs) > $max) throw new Fallo(422, "El paquete trae más de {$max} filas en un solo tramo"); return [$cols, $rs];
     }
     throw new Fallo(422, 'Origen: csv | url | mysql');
 }
@@ -200,7 +203,8 @@ function subir(array $c, array $cfg): array {
 }
 function detalle_origen(array $o): string {
     return match ((string) ($o['tipo'] ?? '')) { 'csv' => mb_substr((string) ($o['nombre'] ?? 'texto pegado'), 0, 190), 'url' => mb_substr((string) parse_url((string) ($o['url'] ?? ''), PHP_URL_HOST), 0, 190),
-        'mysql' => mb_substr(($o['host'] ?? '') . '/' . ($o['base'] ?? '') . (($o['tabla'] ?? '') !== '' ? '.' . $o['tabla'] : ' (consulta)'), 0, 190), default => '' };
+        'mysql' => mb_substr(($o['host'] ?? '') . '/' . ($o['base'] ?? '') . (($o['tabla'] ?? '') !== '' ? '.' . $o['tabla'] : ' (consulta)'), 0, 190),
+        'paquete' => mb_substr((string) ($o['nombre'] ?? 'paquete de intercambio'), 0, 190), default => '' };
 }
 function proponer_mapa(string $destino, array $cols): array {
     $m = []; $n = []; foreach ($cols as $c) $n[str_replace([' ', '-', '.'], '_', norm($c))] = $c;
