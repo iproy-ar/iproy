@@ -139,17 +139,29 @@ function completar_codigos(): int {
     estado('reportes_codigos', ['ok' => date('Y-m-d H:i:s'), 'completadas' => $n]);
     return $n;
 }
-function reconstruir(int $max = 20000): array {
-    $n = 0; $act = 0; $tareas = completar_tareas(); completar_codigos();
+function reconstruir(int $segundos = 150): array {
+    // Sin tope fijo de órdenes: recorre todas por páginas y corta por tiempo (antes del límite de PHP).
+    // Lo ya sincronizado se salta por versión, así que la próxima corrida sigue donde quedó.
+    @set_time_limit($segundos + 30);
+    $fin = microtime(true) + $segundos;
+    $n = 0; $act = 0; $completo = true; $tareas = completar_tareas(); completar_codigos();
     $tengo = [];
     foreach (filas('SELECT id, version FROM rep_orden') as $x) $tengo[$x['id']] = (int) $x['version'];
-    foreach (pim_lista('Task?_count=200&_elements=id,meta', [], $max) as $t) {
-        $n++; $id = (string) ($t['id'] ?? '');
-        if ($id === '' || ($tengo[$id] ?? -1) === (int) ($t['meta']['versionId'] ?? 0)) continue;
-        if (sincronizar($id)) $act++;
+    $r = \Nucleo\pim('GET', 'Task?_count=200&_elements=id,meta', null, ['exigir' => true]);
+    while (true) {
+        foreach ((array) ($r['cuerpo']['entry'] ?? []) as $e) {
+            $t = $e['resource'] ?? []; $n++; $id = (string) ($t['id'] ?? '');
+            if ($id === '' || ($tengo[$id] ?? -1) === (int) ($t['meta']['versionId'] ?? 0)) continue;
+            if (sincronizar($id)) $act++;
+            if (microtime(true) > $fin) { $completo = false; break 2; }
+        }
+        $sig = null; foreach ((array) ($r['cuerpo']['link'] ?? []) as $k) if (($k['relation'] ?? '') === 'next') $sig = $k['url'];
+        if (!$sig) break;
+        if (microtime(true) > $fin) { $completo = false; break; }
+        $r = \Nucleo\pim('GET', substr((string) parse_url($sig, PHP_URL_PATH), strlen('/pim/r4/')) . '?' . parse_url($sig, PHP_URL_QUERY), null, ['exigir' => true]);
     }
-    estado('reportes', ['ultima' => date('Y-m-d H:i:s'), 'revisadas' => $n, 'actualizadas' => $act]);
-    return ['revisadas' => $n, 'actualizadas' => $act, 'tareas_completadas' => $tareas];
+    estado('reportes', ['ultima' => date('Y-m-d H:i:s'), 'revisadas' => $n, 'actualizadas' => $act, 'completo' => $completo]);
+    return ['revisadas' => $n, 'actualizadas' => $act, 'completo' => $completo, 'tareas_completadas' => $tareas];
 }
 
 // ------------------------------------------------------------------------------------------------ consultas
@@ -364,4 +376,5 @@ function ranking_insumos(string $wo, array $ao, string $desde, string $hasta): a
 }
 
 require_once __DIR__ . '/tendencias.php';   // 1.2: Tendencias y Pronóstico, Reporte General
+require_once __DIR__ . '/informes.php';   // 1.7.0: informes quincenal y trimestral
 require_once __DIR__ . '/docx.php';   // Ola P (P4): .docx nativo

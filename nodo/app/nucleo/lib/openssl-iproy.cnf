@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Proyecto iProy y colaboradores
+#
+# Configuración mínima de OpenSSL para que PHP pueda crear claves y certificados
+# aunque el equipo no tenga openssl.cnf donde lo busca el PHP empaquetado
+# (FrankenPHP estático en Linux, PHP de Windows). No cambia ningún algoritmo.
+[req]
+distinguished_name = req_dn
+prompt = no
+[req_dn]
+CN = nodo-iproy

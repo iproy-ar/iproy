@@ -60,6 +60,27 @@
     .pa-tab tr.clic{cursor:pointer}.pa-tab tr.clic:hover td{background:#f3f8ff}table.pa-tab{display:table}
     .pa-an{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px;margin-bottom:8px}
     @media (max-width:520px){.pa-c .v{font-size:19px}.pa-cab h2{font-size:16px}}
+    .pm-w{overflow-x:auto;border:1px solid var(--borde);border-radius:12px;background:#fff}.pm{border-collapse:collapse;width:100%;min-width:620px;font-size:13px}
+    .pm th{font-size:11px;font-weight:700;color:var(--gris);padding:8px 6px;border-bottom:1px solid var(--borde);text-align:center;line-height:1.25;vertical-align:bottom}
+    .pm th:first-child,.pm td:first-child{text-align:left;padding-left:12px}.pm td{padding:6px;border-top:1px solid var(--borde);text-align:center;vertical-align:middle}
+    .pm td.q b{display:block}.pm td.q small{color:var(--gris);font-size:12px}.pm td.q em{font-style:normal;display:inline-block;margin:2px 4px 0 0;padding:1px 7px;border-radius:20px;font-size:11px;font-weight:700;background:#ffecc7;color:#7a3d00}
+    .pm tr.adm td{background:#f4f7fb;color:var(--gris)}
+    .pm-c{width:36px;height:36px;border-radius:9px;border:1px solid var(--borde);background:#fff;color:#fff;cursor:pointer;font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+    .pm-c:hover{border-color:var(--az3)}.pm-c.on{background:#1e8e5a;border-color:#1e8e5a}.pm-c.all{background:var(--az3);border-color:var(--az3)}.pm-c.ab{background:#eef3f8;color:#90a4ae;border-style:dashed}
+    .pm-ab{margin-top:4px;border:1px solid var(--borde);background:#fff;color:var(--gris);border-radius:999px;padding:1px 8px;font:inherit;font-size:11px;font-weight:600;cursor:pointer}.pm-ab.on{background:#fff3dc;border-color:#f0b77a;color:#8a4500}
+    .pm-x{border:0;background:#fde0dd;color:#8a1c14;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:12px}
+    .pa-vis{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.pa-vis:empty{display:none}.pa-vis button{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--borde);background:#fff;border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;color:#33475b;cursor:pointer}
+    .pa-vis button .i{width:15px;height:15px}.pa-vis button.activo{background:linear-gradient(135deg,#123f73,#1c5fa8);border-color:#123f73;color:#fff}.pa-vis button em{font-style:normal;background:#e53935;color:#fff;border-radius:999px;padding:0 6px;font-size:11px}
+    .pv .pa-cs button[disabled]{opacity:.4;cursor:default}.pv-h{margin:14px 0 6px;font-size:13.5px;color:#33475b}.pv-sc{overflow:auto;max-width:100%;margin:6px 0}
+    .pv-t{width:100%;border-collapse:collapse;font-size:12.5px}.pv-t th{background:#f2f6fb;text-align:left;padding:6px 8px;font-size:11.5px;color:#52647b;border-bottom:1px solid var(--borde);white-space:nowrap}.pv-t td{padding:6px 8px;border-bottom:1px solid #eef2f7;text-align:left;vertical-align:top}
+    .pv-t .n{text-align:right;white-space:nowrap}.pv-t small{display:block;color:#64748b;font-size:10.5px;font-weight:400}.pv-t tr.cl{cursor:pointer}.pv-t tr.cl:hover{background:#f5f9ff}.pv-t tr.fu{background:#fff5f4}.pv-t .ro{color:#c62828;font-weight:700}.pv-t .gr{color:#90a4ae}
+    .pv-p{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+    .pv-row{display:flex;gap:10px;align-items:baseline;padding:7px 10px;margin:4px 0;border:1px solid var(--borde);border-left:4px solid #90a4ae;border-radius:8px;background:#fff;font-size:12.5px}.pv-row.cl{cursor:pointer}.pv-row.cl:hover{background:#f5f9ff}
+    .pv-row.ma{border-left-color:#e53935}.pv-row.at{border-left-color:#fb8c00}.pv-row.in{border-left-color:#1e88e5}.pv-row .f{flex:0 0 96px;color:#52647b;white-space:nowrap}.pv-row .t{flex:1;min-width:0}.pv-row .d{flex:0 0 auto;color:#33475b;font-weight:600;white-space:nowrap}
+    .pv-eq{border:1px solid var(--borde);border-left:4px solid #43a047;border-radius:10px;padding:10px 12px;margin:10px 0;background:#fff}.pv-eq.ma{border-left-color:#e53935}.pv-eqc{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .pv-chip{border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:700}.pv-chip.ok{background:#e8f5e9;color:#2e7d32}.pv-chip.ma{background:#ffebee;color:#c62828}
+    .pv-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;margin:8px 0}.pv-dl small{display:block;color:#64748b;font-size:11px}.pv-dl b{font-size:13px}
+    @media (max-width:560px){.pv-row{flex-wrap:wrap}.pv-row .f{flex-basis:auto}.pa-vis button{padding:6px 9px;font-size:12px}}
     @media print{.pa-graf,.pa-sw,.pa-per,.pa-cs{break-inside:avoid}}`; document.head.appendChild(st); }
 
   function chispa(v, color) {
@@ -168,6 +189,36 @@
     alClicKpi(el, (k) => { filtroPortada = k === 'todas' ? '' : k; Nucleo.ir('paneles'); });
   }, { id: 'paneles.resumen', titulo: 'Instalaciones' });
 
+  // 1.8.1 (parte 12): «Señales IoT» en el inicio, como los gráficos de IoT del Resumen del sistema anterior (resumen_iot.js): hasta 4 señales
+  // con su valor, su estado en color y la curva de las últimas 24 h. Cada persona elige cuáles (entre las de los paneles que ve);
+  // sin elegir, van primero las que están en alarma o fuera de rango. Flotando se ven como «principal + miniaturas».
+  Nucleo.tablero(async function iot(el) {
+    if (!puede('paneles.ver')) { el.remove(); return; }
+    const ps = (await api('GET', 'm/paneles/paneles')).paneles.filter((p) => p.activo);
+    const todas = ps.flatMap((p) => (p.items || []).map((i) => ({ ...i, panel: p.nombre })));
+    if (!todas.length) { el.remove(); return; }
+    const LK = 'iproy_iot_ini_' + (Nucleo.sesion?.usuario?.usuario || '');
+    let ids = []; try { ids = JSON.parse(localStorage.getItem(LK)) || []; } catch (x) { ids = []; }
+    const peso = { alarma: 0, fuera: 1, ok: 2, 'sin-datos': 3 };
+    let sel = ids.map((id) => todas.find((i) => i.id === id)).filter(Boolean);
+    if (!sel.length) sel = [...todas].sort((a, b) => (peso[a.estado] ?? 9) - (peso[b.estado] ?? 9)).slice(0, 4);
+    const COL = { ok: '#2e7d32', fuera: '#ef6c00', alarma: '#c62828', 'sin-datos': '#78909c' }, TXT = { ok: 'en rango', fuera: 'fuera de rango', alarma: 'en alarma', 'sin-datos': 'sin datos' };
+    const num = (i) => i.valor == null ? '—' : Number(i.valor).toLocaleString('es-AR', { minimumFractionDigits: i.decimales, maximumFractionDigits: i.decimales });
+    el.innerHTML = `<div class="iot-cab"><b>Señales IoT</b><button type="button" id="iotE" title="Elegir qué señales ver acá (hasta 4)">Elegir señales</button></div>
+      <div class="iotw">${sel.map((i) => `<div class="iotc" data-id="${i.id}" style="--ic:${COL[i.estado] || COL.ok}"><small title="${h(i.panel)} · ${h(i.titulo)}">${h(i.titulo)}</small><b>${num(i)}<i>${h(i.unidad)}</i></b>
+        <span class="pm-no">${h(i.panel)} · ${TXT[i.estado] || ''}</span>${chispa(i.chispa, COL[i.estado] || COL.ok)}</div>`).join('')}</div>`;
+    Nucleo.principalMini?.(el.querySelector('.iotw'), 'iot');
+    el.querySelectorAll('.iotc').forEach((c) => c.addEventListener('dblclick', () => Nucleo.ir('paneles')));
+    el.querySelector('#iotE').onclick = () => { const p = panel('Señales IoT del inicio', `<p class="mini">Marcá hasta 4 señales de los paneles que ves. Sin ninguna marcada se muestran solas las que están en alarma o fuera de rango.</p>
+        <div class="fbus">${Nucleo.icono('buscar')}<input id="iotQ" placeholder="Buscar señal o panel…" autocomplete="off"></div>
+        <div id="iotL">${todas.map((i) => `<label class="fchk" data-q="${h(i.titulo + ' ' + i.panel)}"><input type="checkbox" value="${i.id}" ${ids.includes(i.id) ? 'checked' : ''}> ${h(i.titulo)} <span class="mini">· ${h(i.panel)}</span></label>`).join('')}</div>
+        <div class="acciones"><button class="b" id="iotG">Guardar</button><button class="b sec" id="iotA">Automático</button></div><div id="iotM"></div>`);
+      p.querySelector('#iotQ').oninput = (e) => p.querySelectorAll('#iotL label').forEach((l) => { l.hidden = !Nucleo.coincide(l.dataset.q, e.target.value); });
+      const fin = (l) => { try { localStorage.setItem(LK, JSON.stringify(l)); } catch (x) { /* nada */ } Nucleo.cerrar(); if (el.isConnected) iot(el).catch(() => {}); };
+      p.querySelector('#iotG').onclick = () => { const l = [...p.querySelectorAll('#iotL input:checked')].map((x) => +x.value); if (l.length > 4) return aviso(p.querySelector('#iotM'), 'mal', 'Hasta 4 señales.'); fin(l); };
+      p.querySelector('#iotA').onclick = () => fin([]); };
+  }, { id: 'paneles.senales', titulo: 'Señales IoT' });
+
   Nucleo.pestana({ id: 'paneles', titulo: 'Paneles IoT', orden: 42, cap: 'paneles.ver', icono: 'paneles', desc: 'Áreas con tableros de las instalaciones: energía, climatización, ósmosis, quirófanos…', render: async (el) => {
     clearInterval(reloj);
     const a = Nucleo.parametros.get('area');
@@ -208,19 +259,27 @@
     const info = clave === '-' ? { nombre: 'Otros paneles', color: '#607d8b', icono: 'paneles' } : ((await api('GET', 'm/paneles/portada')).areas.find((a) => a.clave === clave) || { nombre: clave, color: '#1e88e5', icono: 'paneles' });
     let P = J.paneles, actual = P.find((p) => String(p.id) === String(pSel))?.id ?? P.find((p) => p.activo)?.id ?? P[0]?.id ?? null, ctl = null;
     el.innerHTML = `<div class="pa-cab" style="--ac:${h(info.color)}"><button class="b sec" id="paV">${icono('izq')} Áreas</button><h2>${ico(info.icono)} ${h(info.nombre)}</h2><span class="sep"></span>${cfg ? `<button class="b sec" id="paN">＋ Nuevo panel</button>` : ''}</div>
-      <div class="subp" id="paSub"></div><div id="paC"></div>`;
+      <div class="subp" id="paSub"></div><div class="pa-vis" id="paVis"></div><div id="paC"></div>`;
     el.querySelector('#paV').onclick = () => Nucleo.ir('paneles');
     if (el.querySelector('#paN')) el.querySelector('#paN').onclick = () => editar(null, clave === '-' ? null : clave, async (id) => { actual = id; await recargar(); pintar(); });
     const recargar = async () => { P = (await api('GET', 'm/paneles/paneles?area=' + encodeURIComponent(clave))).paneles; };
     const solapas = () => { el.querySelector('#paSub').innerHTML = P.map((p) => { const mal = p.cuenta.alarma + p.cuenta.fuera + p.alarmas_activas;
         return `<button data-p="${p.id}" class="${actual === p.id ? 'activo' : ''}" title="${h(p.descripcion || '')}">${h(p.nombre)}${p.activo ? '' : ' (oculto)'}${mal ? ` <em style="background:#e53935;color:#fff">${mal}</em>` : ''}</button>`; }).join('');
-      el.querySelectorAll('#paSub button').forEach((b) => b.onclick = () => { actual = +b.dataset.p; history.replaceState(null, '', `#paneles?area=${encodeURIComponent(clave)}&panel=${actual}`); pintar(); }); };
+      el.querySelectorAll('#paSub button').forEach((b) => b.onclick = () => { actual = +b.dataset.p; VC.sel = null; VC.marca = null; VC.pag = 1; history.replaceState(null, '', `#paneles?area=${encodeURIComponent(clave)}&panel=${actual}`); pintar(); }); };
     const pintar = () => {
       solapas(); const c = el.querySelector('#paC'), p = P.find((x) => x.id === actual);
-      if (!p) { c.innerHTML = `<div class="tarjeta"><p class="mini">Esta área todavía no tiene paneles${cfg ? '. Tocá «＋ Nuevo panel».' : '.'}</p></div>`; ctl = null; return; }
+      ctl?.soltar?.();
+      if (!p) { el.querySelector('#paVis').innerHTML = ''; c.innerHTML = `<div class="tarjeta"><p class="mini">Esta área todavía no tiene paneles${cfg ? '. Tocá «＋ Nuevo panel».' : '.'}</p></div>`; ctl = null; return; }
       const R = { tarjetas: vTarjetas, energia: vEnergia, equipos: vEquipos, sinoptico: vSinoptico, eventos: vEventos }[p.tipo] || vTarjetas;
-      c.innerHTML = ''; ctl = R(c, p, { cfg, editar: () => editar(p, clave === '-' ? null : clave, async () => { await recargar(); pintar(); }) }) || null;
+      // 2.1.0 · barra de vistas común a todos los paneles con señales («Equipo» solo para quien configura)
+      const vs = p.tipo === 'eventos' ? [] : VISTAS.filter((v) => v[0] !== 'equipo' || cfg); if (!vs.some((v) => v[0] === VC.vista)) VC.vista = 'tablero';
+      const mal = p.cuenta.alarma + p.cuenta.fuera + p.alarmas_activas;
+      el.querySelector('#paVis').innerHTML = vs.map((v) => `<button data-v="${v[0]}" class="${VC.vista === v[0] ? 'activo' : ''}">${icono(v[1])} ${v[2]}${v[0] === 'alarmas' && mal ? ` <em>${mal}</em>` : ''}</button>`).join('');
+      el.querySelectorAll('#paVis button').forEach((b) => b.onclick = () => VC.ir(b.dataset.v));
+      const x = { cfg, editar: () => editar(p, clave === '-' ? null : clave, async () => { await recargar(); pintar(); }) };
+      c.innerHTML = ''; ctl = (VC.vista === 'tablero' || !vs.length ? R(c, p, x) : vComun(c, p, VC.vista, x, VC)) || null;
     };
+    const VC = { vista: 'tablero', P: { horas: 168 }, sel: null, marca: null, fAl: 'todo', fuera: false, pag: 1, lista: null, listaDe: null, ir: (v) => { VC.vista = v; VC.pag = 1; pintar(); } };
     pintar();
     // se actualiza solo cada 30 s mientras la pestaña esté a la vista y no haya un panel lateral abierto
     reloj = setInterval(async () => { if (!el.isConnected || !el.querySelector('#paC')) return clearInterval(reloj); if (document.hidden || document.querySelector('#panel.abierto')) return;
@@ -228,6 +287,128 @@
   }
   const herrPanel = (p, x, extra = '') => `<div class="herr"><span class="cuenta">${h(p.descripcion || '')}</span><span class="sep"></span>${extra}${x.cfg ? `<button class="b sec" data-ed="1">${icono('config')} Configurar</button>` : ''}</div>`;
   const enlazarEd = (c, x) => { const b = c.querySelector('[data-ed]'); if (b) b.onclick = x.editar; };
+
+  // ------------------------------------------------------------------ 2.1.0 · vistas comunes de cada panel (como la barra de los Paneles IoT del sistema anterior)
+  // Tablero es la vista propia del tipo de panel; Tendencias, Alarmas, Registros, Estadística y Equipo valen para todos y comparten el período.
+  const VISTAS = [['tablero', 'inicio', 'Tablero'], ['tend', 'reportes', 'Tendencias'], ['alarmas', 'alarmas', 'Alarmas'], ['registros', 'ordenes', 'Registros'], ['estad', 'filtro', 'Estadística'], ['equipo', 'nodo', 'Equipo']];
+  const PER_C = [['24', '24 h'], ['168', '7 días'], ['720', '30 días'], ['2160', '3 meses']];
+  const dseg = (s) => s == null ? '—' : s < 90 ? `${Math.round(s)} s` : durac(Math.round(s / 60));
+  const nu = (v, d) => v == null ? '—' : num(v, d);
+  function vComun(c, p, vista, x, ST) {
+    const P = ST.P, g = (s) => c.querySelector(s); let vivo = true; const sigue = () => vivo && c.isConnected;
+    const titulo = (VISTAS.find((v) => v[0] === vista) || [])[2];
+    c.innerHTML = `<div class="tarjeta pv"><div class="herr"><span class="cuenta" id="pvInfo">${h(titulo)} · ${h(p.nombre)}</span><span class="sep"></span><button class="b sec" id="pvCsv">${icono('bajar')} CSV</button></div>
+      ${vista === 'equipo' ? '' : '<div id="pvPer"></div>'}<div id="pvSen"></div><div id="pvC"><p class="mini">Cargando…</p></div></div>`;
+    const info = (t) => { const e = g('#pvInfo'); if (e) e.textContent = `${titulo} · ${p.nombre}${t ? ' · ' + t : ''}`; };
+    const error = (e) => { if (sigue()) g('#pvC').innerHTML = `<div class="aviso mal">${h(e.message)}</div>`; };
+    const tabla = (cab, filas, cls = '') => `<div class="pv-sc"><table class="pv-t ${cls}"><thead><tr>${cab.map((t) => `<th${t[1] ? ' class="n"' : ''}>${t[0]}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+    const irTend = (clave, marca) => { if (clave) ST.sel = [clave]; ST.marca = marca || null; ST.ir('tend'); };
+    let csvFn = null; g('#pvCsv').onclick = () => { if (csvFn) csvFn(); };
+    const chips = (lista, max, alCambiar) => {
+      if (!ST.sel || !ST.sel.some((k) => lista.some((s) => s.clave === k))) { const u = lista[0]?.unidad; ST.sel = lista.filter((s) => s.unidad === u).slice(0, Math.min(max, 6)).map((s) => s.clave); }
+      const pintarCh = () => { g('#pvSen').innerHTML = lista.length > 1 ? `<div class="pa-cs">${lista.map((s) => `<button data-k="${h(s.clave)}" class="${ST.sel.includes(s.clave) ? 'activo' : ''}" title="${h(s.unidad || '')}">${h(s.nombre)}</button>`).join('')}</div>` : '';
+        g('#pvSen').querySelectorAll('button').forEach((b) => b.onclick = () => { const k = b.dataset.k, i = ST.sel.indexOf(k); if (i >= 0) { if (ST.sel.length > 1) ST.sel.splice(i, 1); } else { ST.sel.push(k); if (ST.sel.length > max) ST.sel.shift(); } pintarCh(); alCambiar(); }); };
+      pintarCh();
+    };
+    const lista = async () => { if (!ST.lista || ST.listaDe !== p.id) { ST.lista = (await api('GET', `m/paneles/analisis/${p.id}?horas=1&lista=1`)).lista; ST.listaDe = p.id; ST.sel = null; } return ST.lista; };
+
+    const R = {
+      async tend() {
+        const L = await lista(); if (!sigue()) return;
+        if (!L.length) { g('#pvC').innerHTML = '<p class="mini">Este panel no tiene señales para graficar.</p>'; return; }
+        const dib = async () => {
+          const sel = ST.sel.map((k) => L.find((s) => s.clave === k)).filter(Boolean).map((s) => ({ clave: s.clave, n: s.nombre, unidad: s.unidad, dec: s.dec }));
+          g('#pvC').innerHTML = '<div id="pvG"></div><div id="pvR"></div><p class="mini">Pasá el mouse para ver los valores de cada momento y tocá el gráfico para marcar un instante. Con una sola señal elegida se ve en verde su rango permitido. Tocá una señal de la fila de arriba para sumarla o quitarla (hasta 8).</p>';
+          const uno = sel.length === 1 ? L.find((s) => s.clave === sel[0].clave) : null;
+          const bandas = uno && (uno.minimo != null || uno.maximo != null) && uno.minimo != null && uno.maximo != null ? [{ de: uno.minimo, a: uno.maximo, color: '#43a047' }] : undefined;
+          try { const X = await cargarCurvas(g('#pvG'), p.id, sel, P, { bandas, marca: ST.marca, n: 600 }); if (!sigue()) return; ST.marca = null;
+            info(`${txtPer(P)} · un valor cada ${dseg(X.J.paso_s)}`);
+            g('#pvR').innerHTML = tabla([['Señal'], ['Mínima', 1], ['Promedio', 1], ['Máxima', 1], ['Lecturas', 1]], X.S.map((s) => { const r = s.resumen; return `<tr class="cl" data-min="${h(r?.min_ts || '')}" data-max="${h(r?.max_ts || '')}"><td><i class="pv-p" style="background:${s.color}"></i> ${h(s.n)}</td>
+              <td class="n">${r ? `<b>${nu(r.min, s.dec)} ${h(s.unidad || '')}</b><small>${fcorta(r.min_ts)}</small>` : '—'}</td><td class="n">${r ? `<b>${nu(r.prom, s.dec)} ${h(s.unidad || '')}</b>` : '—'}</td><td class="n">${r ? `<b>${nu(r.max, s.dec)} ${h(s.unidad || '')}</b><small>${fcorta(r.max_ts)}</small>` : '—'}</td><td class="n">${r ? num(r.lecturas, 0) : 'sin datos'}</td></tr>`; }));
+            g('#pvR').querySelectorAll('tr.cl').forEach((tr) => tr.onclick = () => { if (tr.dataset.max) X.C.marcar(tr.dataset.max); });
+            csvFn = () => csvCurvas('tendencias_' + (p.clave || p.id), X);
+          } catch (e) { error(e); }
+        };
+        chips(L, 8, dib); await dib();
+      },
+      async alarmas() {
+        let A, E; try { [A, E] = await Promise.all([api('GET', `m/paneles/analisis/${p.id}?${qsPer(P)}&todas=1`), api('GET', `m/paneles/eventos/${p.id}?${qsPer(P)}&limite=300`)]); } catch (e) { return error(e); }
+        if (!sigue()) return; info(txtPer(P));
+        const ahora = [...(p.items?.length ? p.items.map((i) => ({ n: i.titulo, e: i.estado, v: i.valor, u: i.unidad, d: i.decimales, al: i.alarma_etiqueta })) : (p.puntos || []).map((q) => ({ n: `${q.equipo || q.codigo} · ${q.etiqueta || q.punto}`, e: q.estado, v: q.valor, u: q.unidad, d: 1, al: q.alarma_etiqueta })))].filter((q) => q.e !== 'ok');
+        const it = [];
+        A.excursiones.forEach((e) => it.push({ t: e.inicio, f: 'rango', cls: e.breve ? 'at' : 'ma', txt: `${e.nombre} · ${e.signo > 0 ? 'por encima de' : 'por debajo de'} ${nu(e.limite, e.dec)} ${e.unidad} · ${e.signo > 0 ? 'pico' : 'mínima'} ${nu(e.pico, e.dec)} ${e.unidad}${e.breve ? ' (breve)' : ''}`, d: e.abierta ? 'sigue · ' + dseg(e.dur_s) : dseg(e.dur_s), k: e.clave }));
+        A.huecos.forEach((e) => it.push({ t: e.desde, f: 'hueco', cls: 'gr', txt: `${e.nombre} · sin registros hasta ${fcorta(e.hasta)}`, d: e.abierta ? 'sigue · ' + dseg(e.dur_s) : dseg(e.dur_s), k: e.clave }));
+        E.lista.forEach((e) => it.push({ t: e.ts, f: 'evento', cls: e.nivel === 'alarma' ? (e.fin ? 'at' : 'ma') : 'in', txt: `${e.activo ? e.activo + ' · ' : ''}${e.mensaje}${e.categoria ? ' · ' + e.categoria : ''}`, d: e.nivel === 'alarma' && !e.fin ? 'activa' : durac(e.minutos) || '—' }));
+        it.sort((a, b) => a.t < b.t ? 1 : -1);
+        const F = [['todo', 'Todo', it.length], ['rango', 'Fuera de rango', A.totales.excursiones], ['hueco', 'Sin registros', A.totales.huecos], ['evento', 'Eventos de equipos', E.total]];
+        const pintarL = () => {
+          const vis = it.filter((q) => ST.fAl === 'todo' || q.f === ST.fAl);
+          g('#pvC').innerHTML = `<h3 class="pv-h">Ahora</h3>${ahora.length ? ahora.map((q) => `<div class="pv-row ${q.e === 'alarma' ? 'ma' : q.e === 'fuera' ? 'at' : 'gr'}"><span class="f">${h(EST[q.e]?.[2] || q.e)}</span><span class="t">${h(q.n)}${q.al ? ' · ' + h(q.al) : ''}</span><span class="d">${q.v == null ? '—' : nu(q.v, q.d) + ' ' + h(q.u || '')}</span></div>`).join('') : '<div class="aviso ok">Todas las señales están en su rango.</div>'}
+            <h3 class="pv-h">En el período · ${h(txtPer(P))}</h3><div class="pa-cs">${F.map((f) => `<button data-f="${f[0]}" class="${ST.fAl === f[0] ? 'activo' : ''}">${f[1]} (${f[2]})</button>`).join('')}</div>
+            ${vis.length ? vis.slice(0, 300).map((q, i) => `<div class="pv-row ${q.cls}${q.k ? ' cl' : ''}" data-i="${i}"><span class="f">${fcorta(q.t)}</span><span class="t">${h(q.txt)}</span><span class="d">${h(q.d)}</span></div>`).join('') : '<div class="aviso ok">Nada para mostrar en este período con este filtro.</div>'}
+            <p class="mini">Tocá un tramo fuera de rango o sin registros para verlo en el gráfico. Los tramos del mismo lado separados por uno o dos intervalos cuentan como uno solo.</p>`;
+          g('#pvC').querySelectorAll('.pa-cs button').forEach((b) => b.onclick = () => { ST.fAl = b.dataset.f; pintarL(); });
+          g('#pvC').querySelectorAll('.pv-row.cl').forEach((r) => r.onclick = () => { const q = vis[+r.dataset.i]; irTend(q.k, q.t); });
+        };
+        pintarL();
+        csvFn = () => csv(`alarmas_${p.clave || p.id}_${A.desde.slice(0, 10)}_a_${A.hasta.slice(0, 10)}`, [{ t: 'Fecha', v: (q) => q.t }, { t: 'Tipo', v: (q) => ({ rango: 'Fuera de rango', hueco: 'Sin registros', evento: 'Evento de equipo' })[q.f] }, { t: 'Detalle', v: (q) => q.txt }, { t: 'Duración', v: (q) => q.d }], it);
+      },
+      async registros() {
+        const L = await lista(); if (!sigue()) return;
+        const cargar = async () => {
+          let J; try { J = await api('GET', `m/paneles/registros/${p.id}?${qsPer(P)}&pag=${ST.pag}&por=50${ST.fuera ? '&fuera=1' : ''}&p=${encodeURIComponent((ST.sel || []).slice(0, 12).join(','))}`); } catch (e) { return error(e); }
+          if (!sigue()) return; const pags = Math.max(1, Math.ceil(J.total / J.por)); info(`${txtPer(P)} · ${num(J.total, 0)} registros · uno cada ${dseg(J.paso_s)}`);
+          g('#pvC').innerHTML = `<div class="pa-cs"><button data-f="0" class="${ST.fuera ? '' : 'activo'}">Todos</button><button data-f="1" class="${ST.fuera ? 'activo' : ''}">Solo fuera de rango</button><span class="sep" style="flex:1"></span>
+              <button data-p="-1" ${ST.pag <= 1 ? 'disabled' : ''}>${icono('izq')}</button><span class="mini" style="align-self:center">Página ${J.pag} de ${pags}</span><button data-p="1" ${ST.pag >= pags ? 'disabled' : ''}>${icono('der')}</button></div>
+            ${J.filas.length ? tabla([['Fecha y hora'], ...J.columnas.map((cc) => [`${h(cc.nombre)}${cc.unidad ? ` <small>(${h(cc.unidad)})</small>` : ''}`, 1])], J.filas.map((f) => `<tr class="cl${f.fuera ? ' fu' : ''}" data-t="${h(f.ts)}"><td>${fcorta(f.ts)}</td>${f.v.map((v, i) => { const cc = J.columnas[i], fu = v != null && ((cc.maximo != null && v > cc.maximo) || (cc.minimo != null && v < cc.minimo)); return `<td class="n${fu ? ' ro' : v == null ? ' gr' : ''}">${nu(v, Math.max(cc.dec, 1))}</td>`; }).join('')}</tr>`))
+              : `<div class="aviso ok">${ST.fuera ? 'Ningún registro fuera de rango en este período.' : 'No hay registros en este período.'}</div>`}
+            <p class="mini">Cada fila es el promedio del intervalo guardado. En rojo, los valores fuera del rango de la señal. Tocá una fila para verla en el gráfico.</p>`;
+          g('#pvC').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { ST.fuera = b.dataset.f === '1'; ST.pag = 1; cargar(); });
+          g('#pvC').querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { ST.pag = Math.max(1, Math.min(pags, ST.pag + +b.dataset.p)); cargar(); });
+          g('#pvC').querySelectorAll('tr.cl').forEach((tr) => tr.onclick = () => irTend(null, tr.dataset.t));
+          csvFn = async () => { const filas = []; try { for (let n = 1; n <= Math.min(20, Math.ceil(J.total / 500)); n++) filas.push(...(await api('GET', `m/paneles/registros/${p.id}?${qsPer(P)}&pag=${n}&por=500${ST.fuera ? '&fuera=1' : ''}&p=${encodeURIComponent((ST.sel || []).slice(0, 12).join(','))}`)).filas); } catch (e) { return error(e); }
+            csv(`registros_${p.clave || p.id}_${J.desde.slice(0, 10)}_a_${J.hasta.slice(0, 10)}`, [{ t: 'Fecha', v: (f) => f.ts }, ...J.columnas.map((cc, i) => ({ t: `${cc.nombre} (${cc.unidad || ''})`, v: (f) => f.v[i] == null ? '' : String(f.v[i]).replace('.', ',') }))], filas); };
+        };
+        chips(L, 12, () => { ST.pag = 1; cargar(); }); await cargar();
+      },
+      async estad() {
+        let A; try { A = await api('GET', `m/paneles/analisis/${p.id}?${qsPer(P)}&todas=1`); } catch (e) { return error(e); }
+        if (!sigue()) return; info(`${txtPer(P)} · ${A.stats.length} señales`);
+        const dias = A.por_dia.slice().reverse(), col = A.stats.slice(0, 4);
+        g('#pvC').innerHTML = `${kpis([{ t: 'Señales', n: A.stats.length, sub: 'en este panel', icono: 'paneles', color: '#1e88e5' }, { t: 'Con tiempo fuera de rango', n: A.totales.con_fuera, sub: dseg(A.totales.fuera_s) + ' en total', icono: 'alarmas', color: A.totales.con_fuera ? '#e53935' : '#43a047' },
+            { t: 'Tramos fuera de rango', n: A.totales.excursiones, sub: txtPer(P), icono: 'telemetria', color: '#fb8c00' }, { t: 'Huecos sin registros', n: A.totales.huecos, sub: `de más de ${dseg(A.hueco_s)}`, icono: 'reloj', color: '#78909c' }])}
+          ${tabla([['Señal'], ['Mínima', 1], ['Promedio', 1], ['Máxima', 1], ['Fuera de rango', 1], ['Sin datos', 1], ['Rango', 1], ['Lecturas', 1]], A.stats.map((s) => s.lecturas ? `<tr class="cl" data-k="${h(s.clave)}" data-t="${h(s.max_ts || '')}"><td><b>${h(s.nombre)}</b></td>
+            <td class="n"><b>${nu(s.min, s.dec)} ${h(s.unidad)}</b><small>${fcorta(s.min_ts)}</small></td><td class="n"><b>${nu(s.prom, s.dec)} ${h(s.unidad)}</b></td><td class="n"><b>${nu(s.max, s.dec)} ${h(s.unidad)}</b><small>${fcorta(s.max_ts)}</small></td>
+            <td class="n${s.fuera_s ? ' ro' : ''}">${s.fuera_s ? `${dseg(s.fuera_s)} (${num(s.fuera_pct, 1)} %)` : '—'}</td><td class="n">${s.sin_dato_s ? dseg(s.sin_dato_s) : '—'}</td><td class="n">${s.minimo == null && s.maximo == null ? 'sin rango' : `${nu(s.minimo, s.dec)} a ${nu(s.maximo, s.dec)}`}</td><td class="n">${num(s.lecturas, 0)}</td></tr>`
+            : `<tr><td><b>${h(s.nombre)}</b></td><td colspan="7" class="gr">Sin lecturas en el período</td></tr>`))}
+          <p class="mini">El promedio pesa cuántas lecturas tuvo cada intervalo. «Fuera de rango» es el tiempo con el valor fuera del mínimo y el máximo de la señal, sobre el tiempo con datos. «Sin datos» suma los huecos de más de ${dseg(A.hueco_s)}. Tocá una señal para ver su curva.</p>
+          ${dias.length && col.length ? `<h3 class="pv-h">Por día</h3>${tabla([['Día'], ...col.flatMap((s) => [[`${h(s.nombre.slice(0, 22))} mín`, 1], ['prom', 1], ['máx', 1]]), ['Fuera de rango', 1]], dias.map((d) => `<tr class="cl${d.fuera_s ? ' fu' : ''}" data-d="${d.dia}"><td>${d.dia.split('-').reverse().join('/')}</td>${col.map((s) => { const v = d.v[s.clave]; return v ? `<td class="n">${nu(v.min, s.dec)}</td><td class="n"><b>${nu(v.prom, s.dec)}</b></td><td class="n">${nu(v.max, s.dec)}</td>` : '<td class="n gr">—</td><td class="n gr">—</td><td class="n gr">—</td>'; }).join('')}<td class="n${d.fuera_s ? ' ro' : ''}">${d.fuera_s ? dseg(d.fuera_s) : '—'}</td></tr>`))}<p class="mini">Tocá un día para ver su curva.${A.stats.length > 4 ? ' Se muestran las primeras 4 señales; el CSV las trae todas.' : ''}</p>` : ''}`;
+        g('#pvC').querySelectorAll('tr[data-k]').forEach((tr) => tr.onclick = () => irTend(tr.dataset.k, tr.dataset.t));
+        g('#pvC').querySelectorAll('tr[data-d]').forEach((tr) => tr.onclick = () => { P.desde = tr.dataset.d; P.hasta = tr.dataset.d; delete P.horas; irTend(null, null); });
+        csvFn = () => csv(`estadistica_${p.clave || p.id}_${A.desde.slice(0, 10)}_a_${A.hasta.slice(0, 10)}`, [{ t: 'Señal', v: (s) => s.nombre }, { t: 'Unidad', v: (s) => s.unidad }, ...['min', 'prom', 'max'].map((k) => ({ t: { min: 'Mínima', prom: 'Promedio', max: 'Máxima' }[k], v: (s) => s[k] == null ? '' : String(s[k]).replace('.', ',') })),
+          { t: 'Fecha de la mínima', v: (s) => s.min_ts || '' }, { t: 'Fecha de la máxima', v: (s) => s.max_ts || '' }, { t: 'Fuera de rango (min)', v: (s) => Math.round(s.fuera_s / 60) }, { t: 'Fuera de rango (%)', v: (s) => String(s.fuera_pct).replace('.', ',') }, { t: 'Sin datos (min)', v: (s) => Math.round(s.sin_dato_s / 60) },
+          { t: 'Rango mínimo', v: (s) => s.minimo ?? '' }, { t: 'Rango máximo', v: (s) => s.maximo ?? '' }, { t: 'Lecturas', v: (s) => s.lecturas }], A.stats);
+      },
+      async equipo() {
+        let J; try { J = await api('GET', `m/paneles/equipos/${p.id}`); } catch (e) { return error(e); }
+        if (!sigue()) return; info(`${J.totales.en_linea} de ${J.totales.equipos} en línea`);
+        g('#pvC').innerHTML = `${kpis([{ t: 'Equipos', n: J.totales.equipos, sub: 'en este panel', icono: 'nodo', color: '#1e88e5' }, { t: 'En línea', n: J.totales.en_linea, sub: `informaron en los últimos ${J.sin_datos_min} min`, icono: 'ok', color: '#43a047' },
+            { t: 'Sin conexión', n: J.totales.equipos - J.totales.en_linea, sub: 'no informan', icono: 'reloj', color: J.totales.equipos - J.totales.en_linea ? '#e53935' : '#78909c' }, { t: 'Señales', n: J.totales.senales, sub: 'con algún dato', icono: 'paneles', color: '#5e35b1' }])}
+          ${J.equipos.length ? J.equipos.map((e) => `<div class="pv-eq ${e.en_linea ? 'ok' : 'ma'}"><div class="pv-eqc"><b>${h(e.equipo)}</b><span class="mini">${h(e.codigo || '')}</span><span class="sep" style="flex:1"></span><span class="pv-chip ${e.en_linea ? 'ok' : 'ma'}">${e.en_linea ? 'En línea' : 'Sin conexión'}</span></div>
+            <div class="pv-dl"><div><small>Último contacto</small><b>${e.ultimo ? `${fcorta(e.ultimo)} · ${hace(e.ultimo)}` : 'nunca'}</b></div><div><small>Señales</small><b>${e.senales}</b></div><div><small>Lecturas en 24 h</small><b>${num(e.lecturas_24h, 0)}</b></div>
+              <div><small>Alarmas activas</small><b>${e.alarmas_activas}</b></div><div><small>Eventos en 30 días</small><b>${e.eventos_30}${e.ultimo_evento ? ` · último ${fcorta(e.ultimo_evento)}` : ''}</b></div><div><small>Historial desde</small><b>${e.desde ? fcorta(e.desde) : '—'}</b></div>
+              ${e.activo_id ? `<div style="grid-column:1/-1"><small>Identificador del activo</small><b style="font-family:monospace;font-weight:500">${h(e.activo_id)}</b></div>` : ''}</div>
+            ${tabla([['Señal'], ...(e.activo_id ? [['Punto']] : []), ['Valor', 1], ['Rango', 1], ['Último dato', 1], ['Estado', 1]], e.puntos.map((q) => `<tr><td>${h(q.nombre)}</td>${e.activo_id ? `<td style="font-family:monospace">${h(q.punto)}</td>` : ''}<td class="n"><b>${q.valor == null ? '—' : nu(q.valor, 1) + ' ' + h(q.unidad || '')}</b></td>
+              <td class="n">${q.minimo == null && q.maximo == null ? '—' : `${nu(q.minimo, 1)} a ${nu(q.maximo, 1)}`}</td><td class="n">${q.ts ? hace(q.ts) : 'nunca'}</td><td class="n${q.estado === 'alarma' || q.estado === 'fuera' ? ' ro' : q.estado === 'sin-datos' ? ' gr' : ''}">${h(EST[q.estado]?.[2] || q.estado)}</td></tr>`))}</div>`).join('') : '<p class="mini">Este panel no tiene equipos con señales.</p>'}
+          <p class="mini">Un equipo está «en línea» si alguna de sus señales informó en los últimos ${J.sin_datos_min} minutos. El historial fino se guarda cada ${dseg(J.paso_s)} durante ${J.detalle_dias} días y después por hora.</p>`;
+        csvFn = () => csv(`equipos_${p.clave || p.id}`, [{ t: 'Equipo', v: (q) => q.eq }, { t: 'Código', v: (q) => q.cod }, { t: 'Señal', v: (q) => q.nombre }, { t: 'Valor', v: (q) => q.valor == null ? '' : String(q.valor).replace('.', ',') }, { t: 'Unidad', v: (q) => q.unidad || '' }, { t: 'Último dato', v: (q) => q.ts || '' }, { t: 'Estado', v: (q) => EST[q.estado]?.[2] || q.estado }],
+          J.equipos.flatMap((e) => e.puntos.map((q) => ({ ...q, eq: e.equipo, cod: e.codigo }))));
+      } };
+    const correr = () => { csvFn = null; g('#pvC').innerHTML = '<p class="mini">Cargando…</p>'; (R[vista] || R.tend)().catch(error); };
+    if (g('#pvPer')) selPeriodo(g('#pvPer'), P, () => { ST.pag = 1; correr(); }, PER_C);
+    correr();
+    return { actualizar(p2) { p = p2; }, soltar() { vivo = false; } };
+  }
 
   // ------------------------------------------------------------------ tipo «tarjetas»: señales sueltas con estado y curva de 24 h
   function vTarjetas(c, p, x) {
@@ -565,6 +746,7 @@
       ${Nucleo.tabla([{ t: 'Área', html: true, v: (a) => `<span style="color:${h(a.color)}">${ico(a.icono)}</span> <b>${h(a.nombre)}</b>` }, { t: 'Clave', v: (a) => a.clave }, { t: 'Paneles', v: (a) => a.paneles },
         { t: 'La ven', v: (a) => a.reglas.length ? a.reglas.map(regTxt).join(' · o ') : 'todos' }, { t: 'Estado', html: true, v: (a) => a.activo ? '<span class="et verde">visible</span>' : '<span class="et gris">oculta</span>' }], J.areas, (a) => form(a))}
       <div class="acciones"><button class="b" id="cN">＋ Nueva área</button></div><div id="cF"></div></div>
+      <div class="tarjeta" id="cPm"><h2>Permisos por perfil</h2><p class="mini">Cargando…</p></div>
       <div class="tarjeta"><h2>Paquete de áreas y paneles</h2><p class="mini">Un paquete (JSON, formato iproy-paneles/1) lleva las áreas con sus reglas y los paneles con su configuración; las señales van por código de activo. Al importar, lo que tiene la misma clave se actualiza.</p>
         <div class="acciones"><button class="b sec" id="cX">${icono('bajar')} Exportar paquete</button><label class="b sec" style="cursor:pointer">Importar paquete<input type="file" id="cI" accept=".json,application/json" hidden></label></div><div id="cM"></div></div>`;
     const ICS = [...Object.keys(ICO), 'paneles', 'telemetria', 'alarmas', 'config', 'stock', 'preventivos'];
@@ -599,6 +781,63 @@
       const bx = f.querySelector('#aX'); if (bx) bx.onclick = async () => { if (!bx.dataset.ok) { bx.dataset.ok = '1'; bx.textContent = `Tocá de nuevo: sus ${a.paneles} paneles quedan sin área`; return; }
         try { await api('POST', `m/paneles/areas/${a.id}/borrar`, {}); Nucleo.ir('configuracion'); } catch (z) { aviso(msg, 'mal', z.message); } };
     }
+    // ---- 2.2.0: permisos por perfil. La misma información de «Quién la ve», como matriz: una fila por perfil (+ empresa o área del usuario)
+    //      y una columna por área. Guardar reescribe solo las reglas por perfil de cada área; las reglas por rol o por usuario se conservan.
+    async function matriz(host) {
+      let M; try { M = await api('GET', 'm/paneles/permisos'); } catch (x) { host.innerHTML = `<h2>Permisos por perfil</h2><div class="aviso mal">${h(x.message)}</div>`; return; }
+      let F, AB, sucio = false, msg = null, nP = '', nO = '';
+      const cargar = () => { F = M.filas.map((f) => ({ perfil: f.perfil, organizacion: f.organizacion || '', areas: new Set(f.areas) })); AB = new Set(M.areas.filter((a) => a.abierta).map((a) => a.id)); sucio = false; };
+      cargar();
+      const pNom = (id) => (M.perfiles.find((p) => p.id === id) || {}).nombre || id;
+      const mismo = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+      const alcanza = (f) => M.usuarios.filter((u) => u.perfil === f.perfil && (!f.organizacion || mismo(u.organizacion, f.organizacion))).reduce((s, u) => s + u.n, 0);
+      const orgsDe = (pf) => M.usuarios.filter((u) => u.perfil === pf && u.organizacion).map((u) => [u.organizacion, u.n]).sort((a, b) => a[0].localeCompare(b[0]));
+      const pintar = () => {
+        if (!M.con_perfiles) { host.innerHTML = '<h2>Permisos por perfil</h2><p class="mini">Hace falta el módulo «Widgets y tablero», que es el dueño de los perfiles.</p>'; return; }
+        if (!M.areas.length) { host.innerHTML = '<h2>Permisos por perfil</h2><p class="mini">Todavía no hay áreas. Creá la primera con «Nueva área».</p>'; return; }
+        const A = M.areas;
+        const cab = A.map((a) => `<th><span style="color:${h(a.color)}">${ico(a.icono)}</span><br>${h(a.nombre)}${a.activo ? '' : '<br><span class="et gris">oculta</span>'}<br>
+          <button type="button" class="pm-ab ${AB.has(a.id) ? 'on' : ''}" data-ab="${a.id}" title="${AB.has(a.id) ? 'Hoy la ven todos los que tienen Paneles IoT. Tocá para dejarla solo para los marcados.' : 'La ven solo los marcados. Tocá para abrirla a todos.'}">${AB.has(a.id) ? 'la ven todos' : 'solo marcados'}</button>
+          ${a.otras ? `<br><span class="mini" title="Reglas por rol o por usuario: se cambian en la lista de áreas">+${a.otras} regla${a.otras === 1 ? '' : 's'} por rol o usuario</span>` : ''}</th>`).join('');
+        const filas = F.map((f, i) => { const todas = A.every((a) => f.areas.has(a.id)), n = alcanza(f), pf = M.perfiles.find((p) => p.id === f.perfil);
+          return `<tr><td class="q"><b>${h(pNom(f.perfil))}</b><small>${f.organizacion ? h(f.organizacion) : 'cualquier empresa o área'} · ${n} usuario${n === 1 ? '' : 's'}</small>
+            ${pf && !pf.tiene_paneles ? '<em title="Dale el acceso en Usuarios › Perfiles">el perfil no tiene el acceso «Paneles IoT»</em>' : ''}${pf && !pf.activo ? '<em>perfil inactivo</em>' : ''}${!pf ? '<em>el perfil ya no existe</em>' : ''}</td>
+            ${A.map((a) => `<td><button type="button" class="pm-c ${AB.has(a.id) ? 'ab' : f.areas.has(a.id) ? 'on' : ''}" data-f="${i}" data-a="${a.id}" aria-pressed="${f.areas.has(a.id) && !AB.has(a.id)}" aria-label="${h(pNom(f.perfil))} ve ${h(a.nombre)}">${AB.has(a.id) ? '·' : f.areas.has(a.id) ? '✓' : ''}</button></td>`).join('')}
+            <td><button type="button" class="pm-c ${todas ? 'all' : ''}" data-f="${i}" data-a="*" aria-label="Todas las áreas">${todas ? '✓' : ''}</button></td>
+            <td><button type="button" class="pm-x" data-q="${i}" aria-label="Quitar la fila">✕</button></td></tr>`; }).join('');
+        const og = nP ? orgsDe(nP) : [];
+        host.innerHTML = `<h2>Permisos por perfil</h2>
+          <p class="mini">Una fila por perfil (y, si hace falta, por empresa o área del usuario) y una columna por área de Paneles IoT: tocá la celda para dar o quitar el acceso. «Todas» marca la fila completa. El administrador siempre ve todo. Un área marcada como «la ven todos» no mira esta tabla.</p>
+          <div class="pm-w"><table class="pm"><thead><tr><th>Perfil y empresa</th>${cab}<th>Todas</th><th></th></tr></thead><tbody>
+            <tr class="adm"><td class="q"><b>Administrador</b><small>y quien configura paneles</small></td>${A.map(() => '<td>✓</td>').join('')}<td>✓</td><td></td></tr>
+            ${filas || `<tr><td colspan="${A.length + 3}" class="mini" style="text-align:left;padding:10px 12px">Sin filas: agregá un perfil abajo.</td></tr>`}</tbody></table></div>
+          <div class="acciones" style="align-items:end;margin-top:10px"><div class="fcampo" style="margin:0"><label>Perfil</label><select id="pmP" style="min-width:170px"><option value="">Elegí un perfil…</option>${M.perfiles.map((p) => `<option value="${h(p.id)}" ${nP === p.id ? 'selected' : ''}>${h(p.nombre)}${p.activo ? '' : ' (inactivo)'}</option>`).join('')}</select></div>
+            <div class="fcampo" style="margin:0"><label>Empresa o área del usuario</label><select id="pmO" style="min-width:190px" ${nP ? '' : 'disabled'}><option value="">Cualquiera (todo el perfil)</option>${og.map(([o, n]) => `<option value="${h(o)}" ${nO === o ? 'selected' : ''}>${h(o)} (${n})</option>`).join('')}</select></div>
+            <button type="button" class="b sec" id="pmMas" ${nP ? '' : 'disabled'}>＋ Agregar fila</button></div>
+          <div class="acciones"><button type="button" class="b" id="pmG" ${sucio ? '' : 'disabled'}>Guardar permisos</button><button type="button" class="b sec" id="pmD" ${sucio ? '' : 'disabled'}>Descartar</button>
+            <span class="mini">${sucio ? 'Hay cambios sin guardar. Una fila sin áreas marcadas no se guarda.' : ''}</span></div><div id="pmM"></div>`;
+        if (msg) { aviso(host.querySelector('#pmM'), msg[0], msg[1]); msg = null; }
+        host.querySelectorAll('.pm-c').forEach((b) => b.onclick = () => { const f = F[+b.dataset.f];
+          if (b.dataset.a === '*') { const todas = A.every((a) => f.areas.has(a.id) && !AB.has(a.id)); A.forEach((a) => { AB.delete(a.id); todas ? f.areas.delete(a.id) : f.areas.add(a.id); }); }
+          else { const id = +b.dataset.a; if (AB.has(id)) { AB.delete(id); f.areas.add(id); } else f.areas.has(id) ? f.areas.delete(id) : f.areas.add(id); }
+          sucio = true; pintar(); });
+        host.querySelectorAll('.pm-ab').forEach((b) => b.onclick = () => { const id = +b.dataset.ab; AB.has(id) ? AB.delete(id) : AB.add(id); sucio = true; pintar(); });
+        host.querySelectorAll('.pm-x').forEach((b) => b.onclick = () => { F.splice(+b.dataset.q, 1); sucio = true; pintar(); });
+        host.querySelector('#pmP').onchange = (e) => { nP = e.target.value; nO = ''; pintar(); };
+        host.querySelector('#pmO').onchange = (e) => { nO = e.target.value; };
+        host.querySelector('#pmMas').onclick = () => { if (!nP) return;
+          if (F.some((f) => f.perfil === nP && mismo(f.organizacion, nO))) { msg = ['mal', 'Esa fila ya está en la tabla.']; return pintar(); }
+          F.push({ perfil: nP, organizacion: nO, areas: new Set() }); nP = ''; nO = ''; sucio = true; pintar(); };
+        host.querySelector('#pmD').onclick = () => { cargar(); pintar(); };
+        host.querySelector('#pmG').onclick = async (e) => { e.target.disabled = true;
+          try { M = await api('PUT', 'm/paneles/permisos', { filas: F.map((f) => ({ perfil: f.perfil, organizacion: f.organizacion, areas: [...f.areas].filter((id) => !AB.has(id)) })), abiertas: [...AB] });
+            cargar(); msg = ['ok', M.cambiadas ? `Permisos guardados: ${M.cambiadas} área${M.cambiadas === 1 ? '' : 's'} con cambios.` : 'Sin cambios.']; alGuardarMatriz?.(); pintar(); }
+          catch (x) { msg = ['mal', x.message]; pintar(); } };
+      };
+      pintar();
+    }
+    const alGuardarMatriz = () => { clearTimeout(alGuardarMatriz.t); alGuardarMatriz.t = setTimeout(() => Nucleo.ir('configuracion'), 1500); };
+    matriz(el.querySelector('#cPm'));
     el.querySelector('#cN').onclick = () => form(null);
     el.querySelector('#cX').onclick = async () => { const x = await api('GET', 'm/paneles/paquete'); delete x.ok; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(x, null, 1)], { type: 'application/json' }));
       a.download = `paneles_${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };

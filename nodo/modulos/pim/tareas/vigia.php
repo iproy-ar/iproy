@@ -49,6 +49,10 @@ return function (array $ctx): string {
                 'activo' => isset($res['focus']['reference']) ? substr((string) $res['focus']['reference'], 7) : (isset($res['subject']['reference']) && str_starts_with((string) $res['subject']['reference'], 'Device/') ? substr((string) $res['subject']['reference'], 7) : null),
                 'tipo_mant' => $ext['pim-tipo-mantenimiento'] ?? null, 'descripcion' => isset($res['description']) ? mb_substr((string) $res['description'], 0, 200) : null,
                 'nombre' => $res['deviceName'][0]['name'] ?? null,
+                // 1.8.1: servicio (Location) de la solicitud, para que el aviso pueda ir al correo de ese servicio
+                'local' => $tipo === 'ServiceRequest' ? (isset($res['locationReference'][0]['reference']) ? substr((string) $res['locationReference'][0]['reference'], 9)
+                    : (isset($res['subject']['reference']) && str_starts_with((string) $res['subject']['reference'], 'Location/') ? substr((string) $res['subject']['reference'], 9) : null)) : null,
+                'local_nombre' => $tipo === 'ServiceRequest' ? ($res['locationReference'][0]['display'] ?? (isset($res['subject']['reference']) && str_starts_with((string) $res['subject']['reference'], 'Location/') ? ($res['subject']['display'] ?? null) : null)) : null,
                 // 1.7.0: código vigente y ubicación del activo, para que cada módulo ponga al día sus copias (búsquedas y estadísticas)
                 'codigo' => $tipo === 'Device' ? (string) (array_values(array_filter((array) ($res['identifier'] ?? []), fn($i) => str_ends_with((string) ($i['system'] ?? ''), '/sid/activo')))[0]['value'] ?? '') ?: null : null,
                 'ubicacion' => $tipo === 'Device' ? ($res['location']['display'] ?? null) : null,

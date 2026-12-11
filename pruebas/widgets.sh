@@ -20,6 +20,7 @@ limpiar() { for w in $IN $SB $F $PG; do A POST "$M/widgets/$w/borrar" '{"con_dat
   A PUT "$M/usuarios/$UU/perfil" '{"perfil":""}' >/dev/null; A POST "$M/perfiles/$PE/borrar" '{}' >/dev/null; A POST "$M/grupos/$G/borrar" '{}' >/dev/null
   A PUT "usuarios/$UU" '{"activo":0}' >/dev/null; rm -rf "$T"; }
 trap limpiar EXIT
+A PUT "$M/sin-perfil" '{"valor":"rol"}' >/dev/null   # las secciones 1 a 6 prueban los widgets con una persona sin perfil
 
 echo "1) Grupos"
 ver "alta de grupo" "$(A POST $M/grupos "{\"id\":\"$G\",\"nombre\":\"Calderas $S\",\"color\":\"#c62828\",\"orden\":51}")" '"ok":true'
@@ -103,6 +104,11 @@ ver "volver al original" "$(A POST $M/widgets/ordenes/borrar '{}'; U GET $M/cata
 
 echo "7) Perfiles: qué ve cada persona"
 ver "sin perfil, ve todo lo de su rol (visibles = null)" "$(U GET $M/catalogo | js "d['visibles']")" 'None'
+ver "valor desconocido → 422" "$(A PUT $M/sin-perfil '{"valor":"todo"}')" 'nada | rol'
+ver "solo quien configura widgets lo cambia" "$(U PUT $M/sin-perfil '{"valor":"rol"}')" '"ok":false'
+ver "de fábrica: sin perfil no ve ningún acceso (visibles = [])" "$(A PUT $M/sin-perfil '{"valor":"nada"}' >/dev/null; U GET $M/catalogo | js "d['visibles']")" '[]'
+ver "…y el servidor tampoco le abre un widget creado" "$(U GET $M/datos/$SB)" 'no está habilitado para tu perfil'
+ver "al administrador no lo limita" "$(A GET $M/datos/$SB | js "d['total']")" '4'
 ver "alta de perfil" "$(A POST $M/perfiles "{\"id\":\"$PE\",\"nombre\":\"Movilidades $S\",\"widgets\":[\"$SB\",\"$IN\",\"solicitud\"]}")" '"ok":true'
 ver "perfil inexistente → 422" "$(A PUT $M/usuarios/$UU/perfil '{"perfil":"noexiste"}')" 'No existe el perfil'
 ver "usuario inexistente → 404" "$(A PUT $M/usuarios/nadie$S/perfil "{\"perfil\":\"$PE\"}")" 'No existe ese usuario'
@@ -114,7 +120,7 @@ ver "y el servidor no lo deja usarlo aunque sepa la dirección" "$(U GET $M/dato
 ver "ni cargarle registros" "$(U POST $M/datos/$F '{"datos":{"turno":"Tarde","presion":1}}')" 'no está habilitado'
 ver "lo que sí está en su perfil funciona" "$(U GET $M/datos/$SB | js "d['total']")" '4'
 ver "perfil con personas no se borra" "$(A POST $M/perfiles/$PE/borrar '{}')" 'asignales otro'
-ver "un perfil inactivo no restringe" "$(A PUT $M/perfiles/$PE '{"activo":false}' >/dev/null; U GET $M/catalogo | js "d['visibles']")" 'None'
+ver "un perfil inactivo vale como no tener perfil" "$(A PUT $M/perfiles/$PE '{"activo":false}' >/dev/null; U GET $M/catalogo | js "d['visibles']")" '[]'
 A PUT $M/perfiles/$PE '{"activo":true}' >/dev/null
 ver "widget desactivado: no viaja ni se usa" "$(A PUT $M/widgets/$SB '{"activo":false}' >/dev/null; U GET $M/datos/$SB)" 'no está habilitado'
 A PUT $M/widgets/$SB '{"activo":true}' >/dev/null

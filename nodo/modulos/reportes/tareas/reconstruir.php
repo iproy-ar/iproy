@@ -6,4 +6,4 @@ declare(strict_types=1);
 
 use function Modulos\Reportes\reconstruir;
 
-return function (array $ctx): string { $r = reconstruir(); return "{$r['revisadas']} órdenes revisadas, {$r['actualizadas']} puestas al día"; };
+return function (array $ctx): string { $r = reconstruir(); return "{$r['revisadas']} órdenes revisadas, {$r['actualizadas']} puestas al día" . ($r['completo'] ? '' : ' (sigue en la próxima corrida)'); };

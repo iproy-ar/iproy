@@ -1,7 +1,7 @@
 {
   "id": "notificaciones",
   "nombre": "Avisos (correo, Telegram y webhook)",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "abi": 1,
   "nucleo": ">=1.7 <2.0",
   "estabilidad": "pruebas",
@@ -15,7 +15,8 @@
     "alarmas/cambio": "eventos.php",
     "pim/ServiceRequest/create": "eventos.php",
     "pim/Task/create": "eventos.php",
-    "pim/Task/update": "eventos.php"
+    "pim/Task/update": "eventos.php",
+    "stock/pedido": "eventos.php"
   },
   "tareas": [{ "id": "enviar", "cada": 30, "archivo": "tareas/enviar.php" }],
   "ui": { "script": "ui.js", "orden": 45 },

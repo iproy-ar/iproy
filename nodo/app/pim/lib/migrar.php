@@ -56,12 +56,12 @@ function mig_fila(string $destino, array $f): array {
             if ($fin !== null && $fin < $alta) throw new \InvalidArgumentException('la fecha de fin es anterior al alta');
             $motivo = mig_txt($f['motivo'] ?? null, 255);
             if (in_array($en, CON_MOTIVO, true) && $motivo === null) $motivo = 'Sin motivo registrado en el sistema de origen';
-            $eq = mig_txt($f['equipo'] ?? null, 60);
+            $eq = mig_txt($f['equipo'] ?? null, 60); $sol = mig_txt($f['solicitante'] ?? null, 160);
             return ['pim_orden', 'Task', ulid_legado('orden', $n), ['numero' => $n, 'codigo_legado' => mig_txt($f['codigo'] ?? null, 30), 'legado_id' => ctype_digit($n) && (int) $n > 0 && (int) $n < 4294967295 ? (int) $n : null,
                 'activo_id' => $eq === null ? null : ulid_legado('equipo', sin_sigla($eq)), 'local_id' => mig_local(mig_txt($f['servicio'] ?? null, 160)), 'responsable_id' => mig_empresa(mig_txt($f['empresa'] ?? null, 60)),
                 'estado_negocio' => $en, 'estado' => ESTADOS_ORDEN[$en], 'motivo_estado' => $motivo, 'prioridad' => $pr, 'tipo_mantenimiento' => $tm,
                 'categoria_codigo' => mig_txt($f['categoria_codigo'] ?? null, 40), 'categoria_texto' => mig_txt($f['categoria_texto'] ?? null, 160), 'descripcion' => mig_txt($f['detalle'] ?? null, 5000),
-                'inicio' => mig_fecha($f['inicio'] ?? null), 'fin' => $fin, 'autoria' => $alta], 'IproyPim\task_fhir'];
+                'inicio' => mig_fecha($f['inicio'] ?? null), 'fin' => $fin, 'autoria' => $alta] + ($sol !== null ? ['solicitante' => $sol] : []), 'IproyPim\task_fhir'];   // 1.8.1: solo si viene (no cambia la huella de las cargas viejas)
     }
     throw new \InvalidArgumentException('destino desconocido');
 }
@@ -70,7 +70,7 @@ function mig_fila(string $destino, array $f): array {
 function migrar_lote(string $destino, array $filas, bool $simular, bool $soloNuevos = false, bool $asumir = false): array {
     if (!in_array($destino, DESTINOS_MIG, true)) throw new Fallo(422, 'invalid', 'Destino: ' . implode(' | ', DESTINOS_MIG));
     if (count($filas) > 1000) throw new Fallo(422, 'too-costly', 'Hasta 1000 filas por lote');
-    $c = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'error' => 0, 'sin_referencia' => 0]; $err = []; $ok = [];
+    $c = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'completado' => 0, 'error' => 0, 'sin_referencia' => 0]; $err = []; $ok = [];
     foreach ($filas as $i => $f) {
         try { $ok[$i] = mig_fila($destino, (array) $f); }
         catch (\InvalidArgumentException $e) { $c['error']++; if (count($err) < 50) $err[] = ['fila' => (int) ($f['_fila'] ?? $i + 1), 'motivo' => $e->getMessage()]; }
@@ -83,7 +83,7 @@ function migrar_lote(string $destino, array $filas, bool $simular, bool $soloNue
             foreach (['local_id' => 'pim_local', 'responsable_id' => 'pim_organizacion', 'activo_id' => 'pim_activo'] as $k => $t)
                 if (array_key_exists($k, $campos) && $campos[$k] !== null && !($simular && $asumir && $k !== 'activo_id') && !$existe($t, $campos[$k])) { $campos[$k] = null; $c['sin_referencia']++; }   // al simular con «crear lo que falte», servicio y empresa se dan por creados
             if ($soloNuevos && existe($tabla, $id)) { $c['igual']++; continue; }   // lo que ya está no se toca (altas derivadas de otra carga)
-            if ($simular) { $r = fila($tabla, $id, true); $c[!$r ? 'nuevo' : ($r['origen'] !== 'legado' ? 'propio' : ($r['origen_huella'] === sha1(json_encode($campos, JSON_UNESCAPED_UNICODE)) ? 'igual' : 'cambio'))]++; continue; }
+            if ($simular) { $r = fila($tabla, $id, true); $c[!$r ? 'nuevo' : ($r['origen'] !== 'legado' ? (completar_vacios($tabla, $r, $campos) ? 'completado' : 'propio') : ($r['origen_huella'] === sha1(json_encode($campos, JSON_UNESCAPED_UNICODE)) ? 'igual' : 'cambio'))]++; continue; }
             try { $c[reflejar($tabla, $recurso, $id, $campos, $fhir)]++; }
             catch (\PDOException $e) { $c['error']++; if (count($err) < 50) $err[] = ['fila' => (int) ($filas[$i]['_fila'] ?? $i + 1), 'motivo' => str_contains($e->getMessage(), 'Duplicate') ? 'ya existe otro registro con ese código o número' : 'la base rechazó la fila']; }
         }

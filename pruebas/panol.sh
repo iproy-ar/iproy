@@ -152,10 +152,10 @@ ver "el correo trae HTML y el adjunto .xlsx" "$(python3 -c "
 import json,email; m=email.message_from_string(json.loads(open('$T/smtp.jsonl').readline())['datos'])
 t=[p.get_content_type() for p in m.walk()]; a=[p for p in m.walk() if p.get_content_disposition()=='attachment']
 print('text/html' in t, len(a), a[0].get_filename().endswith('.xlsx') if a else None)")" "True 1 True"
-ver "el correo trae el QR del pedido embebido (cid) y el enlace directo" "$(python3 -c "
+ver "el correo trae el QR del pedido embebido (cid) y el enlace a la hoja pública (1.4.0)" "$(python3 -c "
 import json,email; m=email.message_from_string(json.loads(open('$T/smtp.jsonl').readline())['datos'])
 im=[p for p in m.walk() if p.get_content_type()=='image/png']; h=[p.get_payload(decode=True).decode() for p in m.walk() if p.get_content_type()=='text/html'][0]
-print(len(im), im[0]['Content-ID'] if im else None, 'cid:qr-pedido' in h, '#panol_insumos?pedido=PED-' in h, im[0].get_payload(decode=True)[:8]==b'\x89PNG\r\n\x1a\n' if im else None)")" "1 <qr-pedido> True True True"
+print(len(im), im[0]['Content-ID'] if im else None, 'cid:qr-pedido' in h, '/api/hoja/stock/' in h and '#panol_insumos' not in h, im[0].get_payload(decode=True)[:8]==b'\x89PNG\r\n\x1a\n' if im else None)")" "1 <qr-pedido> True True True"
 ver "el pedido trae su enlace (con url_app configurada)" "$(U GET "m/stock/pedidos/$P3" | js "d['pedido']['enlace'].startswith('http://127.0.0.1:$PORT/#panol_insumos?pedido=PED-')")" "True"
 
 echo "6) Conteo cíclico"
@@ -189,5 +189,42 @@ ver "gráficos: KPIs (el Cliente los ve)" "$(printf '%s' "$G" | js "d['kpis']['o
 ver "gráficos: ingresos y egresos por mes" "$(printf '%s' "$G" | js "[m['mes'] for m in d['por_mes']][:4]")" "['$M4', '$M3', '$M2', '$M1']"
 ver "gráficos: top de órdenes por costo" "$(printf '%s' "$G" | js "d['top_ot'][0]['orden_numero']")" "PAN-$S"
 ver "egresos por categoría de una orden" "$(A GET "m/stock/reportes/graficos?$Q&orden=PAN-$S" | js "[c['categoria'] for c in d['egresos_categoria']]")" "['PLO']"
+
+echo "1.4.0 · seguimiento, nota de pedido en Word con membrete y hoja pública del QR"
+DP=$(A GET "m/stock/pedidos/$PED")
+ver "el pedido trae su seguimiento, que empieza en «Solicitado»" "$(printf '%s' "$DP" | js "d['pedido']['seguimiento'][0]['paso'], len(d['pedido']['seguimiento']) >= 2")" "Solicitado True"
+CLV=$(printf '%s' "$DP" | js "d['pedido']['clave']")
+ver "clave de la hoja: 32 hexadecimales" "$(printf '%s' "$CLV" | grep -cE '^[a-f0-9]{32}$')" "1"
+no "la lista de pedidos no lee el seguimiento (solo al abrir uno)" "$(A GET "m/stock/pedidos?q=PAN%20$S")" '"seguimiento"'
+dx() { python3 -c "
+import sys,json,base64,zipfile,io
+d=json.load(sys.stdin); z=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['base64']))); n=z.namelist(); doc=z.read('word/document.xml').decode()
+print(d['nombre'], 'word/header1.xml' in n, any(x.startswith('word/media/') for x in n), 'Precio ref.' in doc, 'Seguimiento' in doc, z.testzip())" 2>&1; }
+ver "nota de pedido .docx (administrador): membrete, imágenes, precios y seguimiento" "$(A GET "m/stock/pedidos/$PED/docx" | dx)" "Nota_de_pedido_$NUM.docx True True True True None"
+ver "nota de pedido .docx (Ejecutor, sin «datos.costos»): sin precios" "$(U GET "m/stock/pedidos/$PED/docx" | dx)" "Nota_de_pedido_$NUM.docx True True False True None"
+HJ=$(curl -s -m 30 "$B/hoja/stock/$CLV")
+ver "hoja pública: se abre sin sesión y muestra el pedido y el seguimiento" "$HJ" "Pedido de insumos $NUM"; ver "hoja pública: seguimiento" "$HJ" '<h2>Seguimiento</h2>'
+no "hoja pública: sin precios" "$HJ" 'recio'; no "hoja pública: sin usuarios" "$HJ" "$(printf '%s' "$DP" | js "d['pedido']['creado_por']")"
+ver "hoja pública: política de contenido estricta" "$(curl -s -m 30 -D - -o /dev/null "$B/hoja/stock/$CLV" | tr -d '\r' | grep -i '^content-security-policy')" "default-src 'none'"
+ver "clave que no existe → 404" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/hoja/stock/00000000000000000000000000000000")" "404"
+ver "clave mal formada → 404" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/hoja/stock/abc")" "404"
+ver "módulo sin hoja → 404" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/hoja/pim/$CLV")" "404"
+CF0=$(A GET modulos/stock/config | python3 -c "import sys,json; print(json.dumps({'config': json.load(sys.stdin)['config']}))")
+A PUT modulos/stock/config "$(printf '%s' "$CF0" | python3 -c "import sys,json; d=json.load(sys.stdin); d['config']['hoja_publica']=False; print(json.dumps(d))")" >/dev/null
+ver "con «hoja_publica» apagada la hoja deja de abrirse" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/hoja/stock/$CLV")" "404"
+ver "y el pedido lo dice (el QR vuelve a abrir la aplicación)" "$(A GET "m/stock/pedidos/$PED" | js "d['pedido']['hoja_publica'], d['pedido']['hoja']")" "False None"
+A PUT modulos/stock/config "$CF0" >/dev/null
+ver "se vuelve a habilitar" "$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$B/hoja/stock/$CLV")" "200"
+DM=$(A POST docx '{"archivo":"prueba membrete","modelo":{"titulo":"Informe","bloques":[{"tipo":"nota","numero":"","extracto":"x"},{"tipo":"kpis","items":[{"t":"Órdenes","v":"3"}]},{"tipo":"tabla","cab":["a","b"],"anchos":[30,70],"filas":[["1","2"]]},{"tipo":"lista","items":["uno"]},{"tipo":"qr","texto":"http://nodo/x"},{"tipo":"salto"},{"tipo":"firmas","items":["A"]}]}}')
+ver "Word del núcleo: membrete con logo, pie con páginas y bloques nuevos" "$(printf '%s' "$DM" | python3 -c "
+import sys,json,base64,zipfile,io,xml.dom.minidom as m
+d=json.load(sys.stdin); z=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['base64'])))
+for n in z.namelist():
+    if n.endswith('.xml') or n.endswith('.rels'): m.parseString(z.read(n))
+h=z.read('word/header1.xml').decode(); f=z.read('word/footer1.xml').decode(); doc=z.read('word/document.xml').decode()
+print('a:blip' in h, 'NUMPAGES' in f, 'ÓRDENES' in doc, 'w:br w:type=\"page\"' in doc, len([n for n in z.namelist() if n.startswith('word/media/')]))" 2>&1)" "True True True True 2"
+ver "Word sin membrete si el modelo lo pide" "$(A POST docx '{"modelo":{"titulo":"x","membrete":false,"bloques":[]}}' | python3 -c "
+import sys,json,base64,zipfile,io
+z=zipfile.ZipFile(io.BytesIO(base64.b64decode(json.load(sys.stdin)['base64']))); print('word/header1.xml' in z.namelist())")" "False"
 
 echo; [ $MAL -eq 0 ] && echo "✔ $OK comprobaciones correctas" || { echo "✘ $MAL fallaron de $((OK+MAL))"; exit 1; }

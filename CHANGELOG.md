@@ -1,6 +1,243 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Cambios
 
+## 1.8.1 · 11-12-2026 — Arreglos con datos reales y consultar datos de otros nodos
+
+### Colores del entorno a elección y Cronograma anual cómodo (preventivos 2.5.1)
+
+- **Configuración › Colores** (nuevo): el color elegido al instalar ya no queda fijo. Se puede pasar a un **gradiente de dos colores**
+  (lineal con su dirección, radial o cónico) o a un **color sólido**, los dos con **transparencia**, o volver a los de la instalación.
+  Trae combinaciones listas (escala de grises, grafito, verde, rosado…), se ve al instante en la misma pantalla y queda para todos
+  los usuarios al guardar. Si los colores son muy claros, el texto de encima pasa solo a oscuro para que se siga leyendo.
+- **Cronograma anual**: mismas filas de alto fijo y mismo triángulo para el ancho de la columna que el Mapa del año; la letra de
+  frecuencia va a la izquierda de cada fila y todas las semanas miden lo mismo.
+- Arreglo: en Preventivos la barra de filtros quedaba flotando encima de los nombres de las columnas (y del triángulo) al bajar,
+  sobre todo en pantalla completa. Ahora queda arriba de todo y la grilla conserva su propia cabecera fija.
+
+### Preventivos: mapa cómodo y menú lateral en pantalla completa (preventivos 2.5.0)
+
+- **Filas de alto fijo** en el Mapa del año: cada preventivo ocupa siempre dos renglones (equipo · parte arriba, tarea abajo) y lo que no
+  entra se corta con «…» (el texto completo aparece al dejar el mouse encima). El alto ya no depende del largo de la tarea.
+- **Triángulo para correr la división** de la columna de tareas, como la regla de un procesador de textos: se arrastra, se mueve con las
+  flechas del teclado y con doble clic vuelve al ancho original. El ancho elegido queda recordado en ese navegador.
+- Letra de frecuencia a la izquierda de cada fila, código del equipo en una etiqueta y semanas programadas rayadas.
+- Arreglo: la columna de la semana actual salía muchísimo más ancha que las demás; ahora todas las semanas miden lo mismo.
+- **Pantalla completa con menú lateral de cuadraditos**: Volver, Árbol, cada solapa, Buscar y Nuevo, con la semana al pie. Los cuadraditos
+  se elevan al pasar el mouse; la cabecera y las solapas se esconden para dejar todo el alto al mapa. En pantallas bajas el menú se compacta.
+
+### Ficha lateral: desplazamiento propio y mejor aprovechamiento del espacio
+
+- La ficha lateral de todo el sistema (orden de Auditoría, tarea preventiva, insumo, usuario…) ahora tiene **cabecera fija** con el título
+  y «Cerrar», y un **cuerpo con su propio desplazamiento**. Mientras está abierta, la página de atrás queda quieta: antes las dos barras
+  quedaban juntas, la de la página tapaba la de la ficha y no se llegaba a los botones de guardar. Un aviso «hay más abajo» indica
+  cuándo falta contenido por ver.
+- Estética: borde redondeado con sombra, cabecera con degradé suave, los datos de arriba en una tarjeta y los títulos de sección separados.
+- Ancho según la pantalla (de 560 a 820 px; en el celular ocupa todo) y los formularios escritos a mano se acomodan solos en una, dos
+  o tres columnas parejas, como los del resto del sistema.
+
+### Preventivos: criticidad por rama (IRU) y árbol editable
+
+- **Criticidad A–D** (preventivos 2.4.0), como el SMP del sistema anterior. Cada rama del árbol (sistema, ubicación o equipo) puede llevar su
+  **IRU = F + R + M + A**: Función 1–10, R por la categoría NFPA 99 (1→5, 2→4, 3→2, 4→1), Mantenimiento 1–5 y Antecedentes −2…+2.
+  Banda A desde 18, B de 14 a 17, C de 10 a 13 y D menos de 10; con redundancia N+1 o 2N baja una banda. Lo de adentro hereda el IRU de
+  la rama de arriba más cercana que lo tenga. Se carga con el botón «Cargar IRU» de la miga (ficha con el resultado en vivo y «Quitar
+  (heredar el de arriba)»). La insignia A–D sale en el árbol, en el Mapa del año y en la Lista (y su Excel), y hay chips **Criticidad**
+  con la cuenta de cada banda para filtrar todas las vistas del año.
+- **Árbol editable**: interruptor «Editar» en la cabecera del árbol (quien tiene `preventivos.editar`). Por rama: ✎ renombrar (sistema o
+  ubicación; cambia todas sus tareas), ＋ agregar adentro (una ubicación en un sistema; en una ubicación abre «Nuevo preventivo» con la
+  rama puesta), ⇄ mover con todo lo de adentro (una ubicación a otro sistema, un equipo a otra ubicación) y − quitar una rama vacía (dos
+  clics). «＋ Sistema» agrega uno nuevo. Las ramas sin preventivos se ven en gris hasta que se les carga algo. «Cambios» muestra quién
+  agregó, renombró, movió, quitó o cambió un IRU (del diario firmado). El nombre de un equipo no se cambia acá: es el del Inventario.
+- Reglas: no puede haber dos ramas con el mismo nombre en un nivel ni una rama con el nombre de la que la contiene; una rama con
+  preventivos (también los dados de baja) no se quita; el IRU viaja con la rama al renombrarla o moverla.
+- El ancho del árbol se cambia arrastrando su esquina y queda recordado; en el celular el árbol se cierra al elegir un equipo.
+- **Pantalla completa**: ahora es de toda la página con Preventivos ocupándola entera, así las fichas laterales (tarea, semana, IRU,
+  mover, cambios) abren encima; antes quedaban tapadas.
+- Servidor: `POST m/preventivos/pmp/arbol` (`accion`: agregar, renombrar, mover, quitar), `PUT m/preventivos/pmp/iru`,
+  `GET m/preventivos/pmp/arbol/historial`; `GET m/preventivos/pmp/mapa` suma `iru` y `nodos`. Migración `007_arbol.sql` (`pmp_nodo`,
+  `pmp_iru`). Prueba nueva `pruebas/arbol.sh` (49 comprobaciones).
+- Diferencias con el sistema anterior: el árbol de iProy tiene tres niveles (sistema › ubicación › equipo) y no cinco; no hay tabla de criticidad
+  por sigla, así que una rama sin IRU (propio o heredado) no lleva insignia; la «ubicación» por rama no hace falta porque ya es un nivel.
+- Las pruebas que comparan fechas (`inicio.sh`, `mapa_anio.sh`, `plan_semanal.sh`) hay que correrlas con la misma zona horaria del nodo.
+
+### Configuración: Empresas, Correos de servicios y permisos de Paneles IoT por perfil
+
+- **Configuración › Empresas** (núcleo), como la del sistema anterior. Lista las empresas y áreas del directorio PIM con su **rubro**, orden,
+  notas y las **áreas de auditoría** con las que trabajan (los paneles «Auditoría Mant» y «Auditor Bio»; una empresa puede estar en
+  los dos). Tiene buscador, filtro por área de auditoría, alta, edición, «Cambios» (del diario firmado) y el aviso de las empresas que
+  usan los usuarios y no están registradas. El código no se cambia. Una empresa **histórica** (Organization inactiva) deja de
+  ofrecerse para asignar órdenes en Auditoría y para elegir en Usuarios, y sigue en los reportes.
+- Servidor: `GET empresas` (lista corta para desplegables), `GET|POST config/empresas`, `PUT config/empresas/{codigo}` y
+  `GET config/empresas/historial` (con la contraseña de Configuración). Nombre y activa se escriben por la API PIM; rubro, orden y
+  notas van en `nucleo_empresa` (migración 008).
+- **Configuración › Correos de servicios** (requerimientos 1.5.0): qué correo usa cada servicio y de dónde sale: cargado acá,
+  deducido de un usuario activo del servicio, o el correo por defecto. Buscador, filtro, Guardar y Quitar.
+- **Notificaciones 1.2.0**: en el canal Correo, el destinatario `{servicio}` manda el aviso de una solicitud al correo del servicio
+  que la hizo. El aviso de solicitudes ahora nombra el servicio (el vigía publica `local` y `local_nombre`).
+- **Configuración › Paneles IoT › Permisos por perfil** (paneles 2.2.0): la matriz del sistema anterior, con una fila por perfil (y empresa o
+  área del usuario) y una columna por área. Dice a cuántos usuarios alcanza cada fila y avisa si el perfil no tiene el acceso
+  «Paneles IoT». Cada área se puede dejar en «la ven todos» o «solo marcados». Las reglas por rol o por usuario se conservan.
+  Rutas `GET|PUT m/paneles/permisos`.
+- Auditoría 1.3.0: el desplegable «Empresa o área» de la orden no ofrece las históricas.
+- Prueba nueva: `pruebas/configuracion.sh` (49 comprobaciones).
+
+### Inicio: avisos, accesos fijados y usados en 7 días, y diseño del Resumen por perfil
+
+- **Avisos** en el inicio (widgets 1.3.0), como la zona «Avisos» del Dashboard del sistema anterior. Cada persona ve los avisos vigentes que le
+  tocan (para todos, o para su perfil, su rol o su usuario), con los importantes primero, y los marca «Entendido». Van siempre
+  primeros en el Resumen y no se ocultan.
+- Quien tiene `widgets.avisos` (el administrador, o a quien él se lo conceda) tiene **Nuevo aviso** y la **Bandeja**: alertas
+  recibidas (publicar o descartar) y avisos publicados con cuántos los leyeron (editar o retirar, con vencimiento opcional). Quien
+  tiene `widgets.alertar` puede **Enviar alerta**, que llega solo a la bandeja. Lo que no se deshace pide un segundo toque.
+- **Accesos rápidos** con dos vistas: **Mis accesos** (los **fijados** con el pin de cada tarjeta, o con la tecla P, y los **usados en
+  los últimos 7 días**) y **Todos** (por grupo, como antes). El buscador busca siempre en todos. Se guarda por persona en el nodo,
+  así que vale en cualquier equipo.
+- **Diseñar** junto al título Resumen (con `widgets.configurar`): se elige un perfil y qué tableros del Resumen ve.
+- Servidor: `m/widgets/avisos` (GET, POST, PUT, `leer`, `alerta`, `bandeja`, `retirar`, `descartar`), `m/widgets/inicio` y
+  `PUT perfil` acepta `fijados`, `usos` y `accesos_modo`. Tablas `wid_aviso` y `wid_aviso_leido`; columna `wid_perfil.inicio`.
+- Prueba nueva: `pruebas/inicio.sh` (34 comprobaciones).
+
+### Paneles IoT: barra de vistas en cada panel (Tablero, Tendencias, Alarmas, Registros, Estadística, Equipo)
+
+- Cada panel de **Paneles IoT** (2.1.0) tiene ahora la misma barra de vistas que los paneles del sistema anterior. **Tablero** es la vista
+  que ya tenía cada tipo de panel; las otras cinco valen para todos y comparten el período (24 h, 7 días, 30 días, 3 meses o entre
+  fechas) y el botón **CSV**.
+- **Tendencias**: se eligen hasta 8 señales del panel, con su mínima, promedio y máxima; con una sola señal se ve en verde su rango.
+- **Alarmas**: lo que está fuera de rango ahora y, en el período, los tramos fuera de rango (con pico y duración), los huecos sin
+  registros y los eventos de los equipos, con filtros. Un toque lleva al gráfico con el momento marcado.
+- **Registros**: tabla de lo guardado, una columna por señal (hasta 12), por páginas, con «Solo fuera de rango».
+- **Estadística**: por señal, mínima, promedio, máxima, tiempo fuera de rango (y %), tiempo sin datos y lecturas; y el resumen por
+  día. Un toque en un día muestra su curva.
+- **Equipo** (solo para quien configura paneles): cada equipo con «En línea» o «Sin conexión», último contacto, lecturas de 24 h,
+  alarmas activas, eventos de 30 días y sus señales con el identificador.
+- Servidor: `GET m/paneles/analisis/{id}`, `GET m/paneles/registros/{id}` y `GET m/paneles/equipos/{id}` (solo lectura, con
+  `paneles.ver`). Un panel de tarjetas sin equipos declarados muestra los eventos de los equipos de sus señales y no los de todos.
+- Prueba nueva: `pruebas/paneles_vistas.sh` (34 comprobaciones).
+
+### Previsión de compras: mes que viene y trimestre, con corto plazo y planificadas
+
+- **Previsión de compras** (stock 1.5.0, en Pañol) como la del sistema anterior: cuánto hace falta comprar el **mes que viene** o en el
+  **trimestre** para no quedarse sin stock con el nivel de servicio elegido (50 a 99 %), y cómo se reparte entre el **corto plazo
+  (caja chica)**, las **compras planificadas** y lo que **excede** el presupuesto. Lo no usado de planificadas pasa al mes siguiente;
+  con saldo se refuerza al 95 % lo crítico y se anticipa lo de consumo regular.
+- El cálculo es del servidor (`GET m/stock/compras/plan`): consumo por mes completo de las entregas del pañol, clase de demanda
+  (regular, errática, intermitente, irregular), pronóstico (Croston o suavizado), cuantiles, probabilidad de faltante, simulación de
+  1.000 corridas con semilla fija, tendencia e intervalo del 95 %, y calibración contra los meses ya ocurridos. Los precios se
+  proyectan con la inflación mensual; muestra además la inflación que surge de los propios ingresos.
+- Pantalla: parámetros (nivel, inflación, corto plazo, planificadas; «Guardar valores» para quien edita stock), 7 indicadores, tres
+  gráficos, filtros Corto plazo, Planificadas, Excede, Todo lo necesario y Todos con riesgo, buscador, categoría y el detalle de cada
+  insumo con su abanico de tres meses. Salidas: Excel, Imprimir, **Solicitud (Word)** con el membrete y **Listado (Excel)**.
+- Permisos: `stock.compras` (Gerencia y administrador) y ver costos; la solicitud y el listado piden `stock.solicitud`, que es solo
+  del administrador y concedible. Tarjeta nueva en **Informes**.
+- Prueba nueva: `pruebas/compras.sh` (42 comprobaciones).
+
+### Informes: tarjetero con el informe quincenal y el trimestral en Word
+
+- **Informes** (reportes 1.7.0, en Administración) reúne todos los informes en un lugar, como «Informes» del sistema anterior: tarjetas por grupo
+  (Periódicos a la Dirección, Por área, Compras y pañol, IoT y energía, Tendencias). Solo aparecen las tarjetas de los accesos que
+  quien mira puede abrir. Lo ve el administrador, o a quien él le conceda `reportes.informes`.
+- **Informe quincenal** e **Informe trimestral**: se elige la quincena o el trimestre cerrado y se descarga el Word con el membrete del
+  nodo. Trae tarjetas de indicadores, Resumen, áreas críticas con las 10 órdenes de mayor riesgo, actividad del período con tortas,
+  backlog al corte, tendencias (órdenes por semana con su recta, backlog proyectado a 8 semanas con banda del 95 %, ley de Little,
+  tiempo de resolución por Kaplan–Meier, previsión por clase de sistema y fallas recurrentes), acciones sugeridas y los anexos.
+  El trimestral agrega la comparación mes a mes.
+- **Solicitud de compra de insumos** dentro del informe cuando el módulo de stock está activo: usa el mismo cálculo de «Pedir Insumos»
+  (punto de pedido y stock de seguridad) para la próxima quincena o el próximo trimestre, con código, cantidad, existencia, clase ABC y,
+  en el trimestral, cuándo pedir (Ya o Mes 1 a 3). Quien tiene los costos ocultos recibe la lista sin precios.
+- Servidor: `GET m/reportes/informes/periodos` y `GET m/reportes/informes/datos?tipo=&desde=&hasta=` (números ya calculados).
+- Núcleo: el Word acepta el bloque `h3` (subtítulo) y `fuerte` en un párrafo (arranque en negrita); `Nucleo.tieneAcceso(id)`.
+- Prueba nueva: `pruebas/informes.sh` (32 comprobaciones).
+
+### Preventivos completo: Mapa del año, Calendario, Indicadores, Lista, Rutina diaria y Realizados
+
+- **Preventivos** (2.3.0) se ve y se usa como el SMP del sistema anterior. Cabecera con la **semana en curso** («Semana 50 · 7 al 13 dic»),
+  «+ Nuevo preventivo» y «Pantalla completa». **Árbol** por sistema › ubicación › equipo, buscador y casillas de frecuencia que valen
+  para todas las solapas del año.
+- **Mapa del año**: una fila por preventivo y una columna por semana, con la letra de la frecuencia y el estado de cada semana
+  (✓ hecho, ! atrasado, ✗ no se hizo, – no aplica). Grupos que se pliegan con la carga de cada semana, la semana actual centrada, casillas
+  para dejar solo los renglones con un estado. Tocar una celda muestra quién y cuándo, la orden, y deja programar o quitar esa semana.
+- **Calendario** (un mes por tarjeta con una barra por semana), **Indicadores** (cumplimiento del año, carga por semana, por sistema,
+  tendencia de 12 meses con pronóstico a 3, carga por trimestre y por frecuencia), **Lista** (Vencidos, Esta semana, Pendientes, Hechos,
+  Sin programar, con Excel) y **Realizados** (lo hecho en el año, con aviso si fue fuera de su semana).
+- **Rutina diaria**: las diarias y las semanales de la semana en una grilla de lunes a domingo; se tilda el día y se guarda al instante.
+  Esas tareas ya no ocupan el mapa.
+- «Semana» pasa a llamarse **Órdenes**; «Cronograma anual», «Relevamiento» y «Planes especiales» siguen igual.
+- Para quien integra: `GET m/preventivos/pmp/mapa?anio=` (capacidad `preventivos.ver`) devuelve las tareas activas, el estado de cada
+  semana programada y los hechos por mes. Prueba nueva `pruebas/mapa_anio.sh`.
+
+### Plugins: funcionalidades que se suman desde un .zip (como en WordPress)
+
+- iProy es el núcleo PIM (equipamiento médico e instalaciones y edificios hospitalarios). Lo que no es de ese núcleo ya no se programa
+  adentro: se suma como **plugin** desde un archivo aparte. **Sistema › Plugins** (solo el administrador): elegir el .zip → el nodo lo
+  **revisa sin ejecutarlo** y muestra qué trae (pantallas, permisos, migraciones, SHA-256) → Instalar → queda desactivado → Activar →
+  aparece en el menú, con su propio grupo si lo trae.
+- Un plugin es un módulo con `"tipo": "plugin"` que vive en `data/plugins/<id>/` (una actualización de iProy no lo borra). Condiciones
+  que se revisan antes de instalar: tamaño y tipos de archivo, rutas, manifiesto, id que no pisa uno de fábrica, capacidades con su
+  propio prefijo, PHP sin errores, con su espacio de nombres y sin llamadas al sistema, migraciones solo sobre sus tablas. Ver `plugins/LEEME.md`.
+- API: `GET /api/plugins`, `POST /api/plugins/revisar`, `POST /api/plugins/instalar`, `DELETE /api/plugins/<id>` (todas con `modulos.admin`).
+  Instalar, actualizar, rechazar y quitar quedan en el diario firmado. `IPROY_PLUGINS_WEB=no` apaga la instalación desde la pantalla.
+- Primer plugin: **Servicios generales** (`plugins/servicios_generales/`, se entrega como .zip aparte): «Req. Serv. Generales»
+  (traslados y suministros, movilidades, limpieza) y «Gestión Serv. Generales», con el recorrido del widget del sistema anterior.
+- Prueba nueva: `pruebas/plugins.sh` (88 comprobaciones).
+
+### 10-12-2026 — Informes en Word con membrete y pedidos de insumos con seguimiento y hoja del QR
+
+- **Word con membrete** (`docx` del núcleo): todo `.docx` sale con el **logo elegido en Configuración › Apariencia** (si no hay, el de iProy), la institución y el lema en el encabezado de cada página, y pie con «Página X de Y». Bloques nuevos del modelo: `nota` (lugar y fecha, Nota N.º, iniciador, extracto), `kpis` (tarjetas de indicadores), `lista`, `qr`, `imagen` (PNG o JPEG), `salto` y tablas con `anchos` por columna. `"membrete": false` lo quita. Los que ya existían (reporte de la empresa, certificación, informe de energía) lo reciben sin cambios.
+- **Botón «Informe»** en **Reportes › Auditoría**, **Auditoría Mant / Auditor Bio** y **Reportes de Stock**: Word con bloque de nota, tarjetas, órdenes por estado, por empresa o área, por prioridad y por servicio, las abiertas más antiguas, el detalle, observaciones y firmas (`Nucleo.informeOrdenes`, `Nucleo.word`). Como en el sistema anterior, **solo lo ve quien el administrador habilita**: capacidad nueva `reportes.informe` (módulo `reportes` 1.6.0, «concedible» por perfil o persona). En Stock los importes salen solo con `datos.costos`.
+- **Pedidos de insumos** (`stock` 1.4.0, migración 004): **seguimiento paso a paso** en la ficha (solicitado, enviado por correo, recepciones, anulación; sale del diario firmado), **«Nota de pedido (.docx)»** con membrete, renglones, seguimiento, QR y firmas (precios solo con `datos.costos`) y **hoja del QR**: el código abre `GET /api/hoja/stock/<clave>`, una hoja de solo lectura con el estado y el seguimiento, **sin usuario, sin precios y sin nombres de usuarios**, con botón «Imprimir o guardar en PDF» (para el proveedor o quien recibe el papel). La clave son 32 hexadecimales al azar por pedido. Se apaga con `hoja_publica: false` en Sistema › Módulos › stock: el QR vuelve a abrir el pedido dentro de la aplicación. El correo del pedido lleva ese mismo enlace.
+- **Hojas públicas de módulos** (núcleo): un módulo declara `"hoja": "archivo.php"` y el núcleo la sirve en `/api/hoja/<módulo>/<clave>` con política de contenido estricta, sin caché y sin indexar; una clave inexistente responde 404 sin más datos.
+- **Membrete en lo que se imprime**: el pedido y los reportes de stock impresos llevan el logo, la institución y el lema (`Nucleo.membrete`).
+- **Avisos** (`notificaciones` 1.1.0): los **pedidos de insumos** son una fuente más (alta, recibido parcial, recibido, anulado) para correo, Telegram y webhook.
+
+### 10-12-2026 — Cerrado de fábrica: cada persona ve solo lo que el administrador le habilita
+
+- **Sin perfil no se ve ningún acceso** (`widgets`, ajuste `sin_perfil`: `nada` de fábrica): quien no es administrador y no tiene perfil (o lo tiene desactivado) entra y ve solo el Inicio con un aviso y «Mi perfil»; el servidor tampoco le abre los widgets creados. El administrador decide qué ve cada uno asignándole un perfil en **Configuración › Usuarios**. Ahí mismo, en la tarjeta Perfiles, puede elegir «Ven lo que permite su rol» (`PUT /api/m/widgets/sin-perfil`, queda en el diario) para volver al comportamiento anterior.
+- **Configuración, Usuarios y Sistema** quedan fijos solo para el administrador; a los demás se les muestran únicamente si su perfil los incluye y además tienen el permiso. «Ver como» sigue siendo solo del administrador (servidor y menú).
+- **Tableros del Inicio**: con perfil, un tablero se ve solo si la persona tiene algún acceso del módulo que lo trae (antes los veía todos).
+- **Capacidades «concedibles»** (`modulo.json` `"concedibles": [...]`): un módulo puede declarar permisos que nadie tiene por su rol pero que el administrador puede dar a un perfil o a una persona. Las del núcleo (`sistema.admin`, `usuarios.admin`…) nunca se delegan.
+- **Al actualizar un nodo que ya tiene personas sin perfil**: dejan de ver accesos hasta que el administrador les asigne un perfil o elija «Ven lo que permite su rol». Los permisos de datos (capacidades) no cambian.
+- `widgets.sh` suma 5 comprobaciones (90).
+### 10-12-2026 — Widgets como en el sistema anterior, segunda tanda: más pantallas con la barra de filtros y gráficas IoT flotantes
+
+- **La barra de filtros (`Nucleo.filtros`) llega a más pantallas**: **Stock › Insumos** (categoría con cantidades, «Solo bajo mínimo», «Ver desactivados», búsqueda por palabras, contador, Excel) y **Stock › Movimientos** (período, tipo, búsqueda, Excel); **Reportes › Auditoría** (período, fecha de creación o de cierre, empresa, estado, prioridad, tipo y búsqueda; se aplica sola, sin botón «Aplicar») y **Preventivos › Cronograma anual** (año, sistema, ubicación, frecuencia, marcas y búsqueda). La barra suma **botones de alternar** (`chips`) y los períodos «Hoy» y «Últimos 5 años». «Ver Sábanas» conserva su barra propia, que ya es la del sistema anterior.
+- **Señales IoT en el Inicio** (`paneles.senales`, módulo `paneles`): hasta cuatro señales con su valor, color de estado y tendencia; primero las que están en alarma o fuera de rango, o las que cada persona elija con «Elegir señales». En modo flotante se ven como **principal + miniaturas** (clic en una miniatura la pasa a principal), igual que en el sistema anterior. **Dash-gráficas** en el Inicio usa el mismo arreglo (`Nucleo.principalMini`).
+- **Lo del administrador, solo para el administrador**: los widgets flotantes pasan a depender de la capacidad nueva `widgets.flotar` (módulo `widgets` 1.2.0, declarada «concedible»): por defecto solo la tiene el administrador, que puede **habilitarla por perfil o por persona** desde Usuarios › Perfiles. «Ver como» sigue siendo solo del administrador.
+
+### 10-12-2026 — Widgets como en el sistema anterior: flotantes, forma de filtrar, «Ver como» y efectos
+
+- **Widgets flotantes en el Inicio** (como `resumen_widgets.js` 1.2 del sistema anterior): el «Resumen» ofrece **Flotar**. Cada widget queda suelto y transparente hasta que se pasa el puntero (vidrio, borde y esquina); se **arrastra** a donde se quiera, se **estira desde la esquina** (el contenido hace zoom y se reacomoda) y **↺** lo devuelve a su lugar automático. Los que nadie movió se acomodan solos sin tapar a los movidos. Flechas para mover y Mayús+flechas para estirar. Una **franja con un triangulito** (como la regla de Word) decide cuánto lugar se reserva arriba de los accesos. Lugar, tamaño y modo son de cada persona y se guardan en su perfil del nodo (`PUT /api/perfil` `resumen_modo`, `widgets_pos`). En el celular se apilan como siempre. **Anclar** vuelve a la grilla.
+- **Forma de filtrar del sistema anterior en el núcleo** (`Nucleo.filtros`, como la barra de «Auditoría Sábanas»): marca del panel, **período en un panel** con atajos (7, 30, 90 días, 6 meses, 1 y 5 años, todo) y fechas, listas compactas con **punto naranja** cuando filtran, búsqueda con espera (varias palabras en cualquier orden, sin acentos: `Nucleo.coincide`), contador, Limpiar, Excel y Actualizar; queda fija debajo del encabezado al bajar, memoriza lo elegido por pantalla y en el celular se pliega en «Filtros (n)».
+- **Órdenes** con esa barra y **tarjetas por estado que filtran** (Pendiente, Revisión, En Proceso, Atención, Finalizado, Denegado, Abiertas y Total, con su cantidad en el período), prioridad, empresa o área, «Mostrar más» y Excel. **Auditoría Mant / Auditor Bio** pasan a la misma barra.
+- **«Ver como»** (cliente; el servidor viene con perfiles y roles): en el menú de la persona, el administrador elige una persona, o un perfil, un rol y un área, y mira el sistema así, **solo lectura** (cabecera `X-Ver-Como`). Una barra violeta abajo recuerda a quién se está mirando, con «Cambiar» y «Volver a mi usuario». Una vista inválida se limpia sola.
+- **Efectos**: entrada suave de cada pantalla, sombra al pasar sobre tarjetas, estados de carga y de «sin resultados» comunes; todo se apaga si el sistema pide reducir el movimiento.
+
+### 10-12-2026 — Actualizar desde GitHub sin salir de la pantalla (Configuración › Actualizaciones)
+
+- **Un botón: «Actualizar a la X desde GitHub»**: busca el último Release, revisa permisos y espacio, baja el `.zip` del código y lo **compara con el `SHA256SUMS.txt` del mismo Release** (si no coincide se borra y no se instala); después muestra «Listo para instalar» con el resultado de la verificación. Un paquete sin verificar (subido a mano, o un Release sin `SHA256SUMS.txt`) pide confirmación expresa.
+- **Permisos y requisitos** (`POST /api/actualizacion/revisar`): antes de tocar nada prueba escribir de verdad en la carpeta del producto, crear carpetas al lado (código anterior para «volver atrás»), reemplazar los archivos del código y guardar el respaldo; además espacio libre y llegada a GitHub. Lo que falta se **pide desde la pantalla** (`POST /api/actualizacion/permiso`): en Windows aparece el aviso de permisos de Windows (UAC) en la PC del nodo y corre `iProy-Control permisos <usuario>` como administrador (icacls + quita «solo lectura»); en Linux, `pkexec` si hay escritorio o el comando `sudo … permisos <usuario>` para copiar (vuelve a hacer dueño al usuario del nodo). La pantalla espera la respuesta y vuelve a revisar sola.
+- **«Actualizar con permiso de administrador»**: en Windows toda la actualización corre elevada y al final devuelve los permisos al usuario del nodo; en Linux solo se arreglan dueños como root y la actualización sigue con el usuario del nodo. Si cancelan el aviso, se anota «no se tocó nada».
+- **Windows: «no se puede renombrar la carpeta app»**: el lanzador de la actualización heredaba la carpeta de trabajo de FrankenPHP (dentro de `app\`) y Windows no deja renombrar la carpeta actual de un proceso vivo. Ahora se inicia afuera del producto (`cd /d` y `Set-Location`), después de `stop` se espera/detiene todo proceso que corra desde la carpeta del producto y el renombrado se reintenta ~6 s antes de copiar archivo por archivo. «Volver atrás» también reintenta.
+- El respaldo previo de la base tiene que existir y tener contenido (`gzip -t` en Linux, ≥ 1 KB en ambos) o no se toca nada.
+
+### 10-12-2026 — Perfiles y roles como en el sistema anterior (varios actores por nodo, datos sensibles ocultos)
+
+- **Datos sensibles** (núcleo): capacidad nueva `datos.costos` (por defecto solo el Gestor `GM`; el administrador la tiene). A quien no la tiene, **el servidor no le manda** precios, costos, importes, montos ni el valor del stock en ninguna respuesta (filtro de salida en `responder()`, cabecera `X-Nucleo-Ocultos` con lo quitado). Cada módulo declara en `modulo.json` `"sensibles"` las claves propias que solo en sus rutas son dinero (el pañol: `valor`, `valor12`, `total12`). Sin la capacidad tampoco se **cargan** precios (403 `datos-sensibles`; el ingreso sin precio sí entra), las tendencias del pañol en valor pasan a cantidades, los gráficos del pañol quedan en cantidades y la planilla del pedido va sin precios. La sesión informa `ocultos` y la app (`Nucleo.oculto('datos.costos')`) saca esas columnas, tarjetas y gráficos.
+- **El perfil también suma o quita permisos** (`widgets` 1.1.0, migración 002): además de qué widgets ve, cada perfil tiene «Permitir / Bloquear» por capacidad (p. ej. «Pañol» suma `datos.costos` y `stock.mover`; «Servicio» quita `stock.ver` y `datos.costos`). Orden: lo propio de la persona gana (bloqueo antes que permiso), después el perfil y por último el rol. Al administrador un perfil no le quita nada.
+- **Configuración › Usuarios**: columna y selector de **Perfil** (al crear y al editar), y tarjeta **Perfiles** con lo que suma, lo que quita y si ve costos; tocando un perfil se ajustan sus permisos. La empresa/área sigue eligiéndose de la lista.
+- **«Ver como»** (servidor; la barra la suma el hilo de widgets): el administrador mira el sistema como una persona (`X-Ver-Como: u:<usuario>`) o como una combinación de perfil, rol y empresa/área (`p:…;r:…;a:…`), con las capacidades y los datos ocultos del objetivo y **en solo lectura** (toda escritura → 403 `ver-como`, salvo salir y armar documentos). `GET /api/ver-como/opciones` arma las listas. Queda en el diario firmado (`usuario.ver_como`, a nombre del administrador). `paneles` 2.0.2 respeta el perfil simulado.
+- Prueba nueva `pruebas/perfiles.sh` (55 comprobaciones) y 5 más en `unitarias.php`. `nucleo16.sh` da `datos.costos` al Ejecutor que hace de pañolero.
+
+### 10-12-2026 — Consultar datos de otros nodos (Red de instituciones, Dash-gráficas y auditor central)
+
+- **Pedir un trabajo a otro nodo sin saber cómo se llaman las cosas allá** (`pedidos_red` 1.1.0): el nodo trae y guarda la lista de lugares, instalaciones y equipos de cada nodo vinculado (una vez por día, o con «Actualizar la lista»), y el formulario busca **mientras se escribe**, por cualquier palabra del nombre, del código o del lugar, sin acentos ni mayúsculas; filtra por lugar (con buscador y cuántos equipos tiene cada uno) y por clase (lugares, instalaciones, equipos médicos, otros activos). Si nada tiene todas las palabras (por ejemplo, se escribió también el trabajo), muestra los que tienen más. El trabajo se escribe en el paso 2. Con el equipo elegido se pueden ver sus últimas órdenes en el otro nodo. La búsqueda en vivo encuentra el texto en cualquier parte del nombre (antes, solo el comienzo).
+- **Servidor PIM**: dos operaciones nuevas de solo lectura. `GET Device/$catalogo` (lista compacta de lugares y activos activos, por páginas de hasta 1000: entra en un sobre del hub) y `GET Task/$resumen?meses=6|12|24` (indicadores agregados de las órdenes por mes, abiertas por estado, prioridad y lugar, certificación del último mes e inventario; sin textos ni personas). Un nodo anterior sigue funcionando: la lista se trae con la búsqueda FHIR paginada.
+- **Dash-gráficas** (módulo nuevo `dash_graficas` 1.0.0, paridad con «Informes › Dash-gráficas»): tableros de cada persona con los gráficos sugeridos, agregar gráfico con vista previa (12 indicadores, 6/12/24 meses con el mes en curso marcado, 7 tipos de gráfico, 3 tamaños), ampliar, editar, mover (arrastrar o menú), CSV, imprimir, renombrar, duplicar, compartir en solo lectura por rol, borrar y fijar hasta 4 gráficos en el inicio.
+- **Auditor central** (rol nuevo `AC`): es el único que puede elegir **otro nodo de la colmena como origen** de un gráfico, **comparar varios nodos** en el mismo gráfico y ver **«Red de nodos»** (abiertas hoy, urgentes, ingresadas, realizadas, backlog, % preventivo, días para cerrar, activos y lugares de cada nodo). En su propio Servidor PIM opera como Consulta. Cada consulta nueva a otro nodo queda en el diario firmado. Lo que llega por el hub se muestra con su hora y la tarea `red` lo recoge.
+- **Capacidades exclusivas** (núcleo): un módulo puede declarar en `modulo.json` `"exclusivas": [...]`; el administrador no las tiene por serlo, solo el rol que las declara o quien las recibe a propósito como permiso propio. `dash_graficas.red` es exclusiva del auditor central.
+- Prueba nueva `pruebas/red_datos.sh` (36 comprobaciones con dos nodos vinculados).
+
+Verificado el 10-12-2026 en dos nodos nuevos vinculados por la intranet: `red_datos.sh` 36, `pedidos_red.sh` 20, `colmena.sh` 17, `pim.sh` 71, `negativas.sh` 36, `nucleo16.sh` 45, `nucleo17.sh` 33, `widgets.sh` 85, `auditoria.sh` 37 y `unitarias.php` 98, sin fallas; `reportes.sh` 114 de 115 (la serie para TimesFM necesita un mes completo de datos: lo mismo que antes en un nodo nuevo).
+
 ## 1.8.0 · 09-12-2026 — Intercambio de datos con otros sistemas, en los dos sentidos
 
 Un nodo puede empezar a trabajar con **todo** lo que tiene otro sistema de mantenimiento (servicios, empresas, equipos, instalaciones, órdenes, plan preventivo, pañol y usuarios) a partir de un solo archivo, y devolverle lo que cambió. El formato, `pim-intercambio/1`, está en [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md). Un nodo 1.6.x o 1.7.0 se actualiza sin perder datos (Configuración › Actualizaciones o `actualizar <paquete.zip>`): la única migración nueva agrega una tabla.

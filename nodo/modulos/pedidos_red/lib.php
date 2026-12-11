@@ -6,7 +6,7 @@ declare(strict_types=1);
 namespace Modulos\PedidosRed;
 
 use Nucleo\Fallo;
-use function Nucleo\{q, fila, filas, asentar, pdo, rpc, rpc_estado, vinculo, vigente, nodo};
+use function Nucleo\{q, fila, filas, valor, asentar, pdo, rpc, rpc_estado, vinculo, vigente, nodo};
 
 const PRIORIDADES = ['routine' => 'Normal', 'urgent' => 'Urgente', 'asap' => 'Lo antes posible', 'stat' => 'Inmediata'];
 /** Estados PIM de la orden que ya no cambian: el seguimiento deja de consultar. */
@@ -30,23 +30,201 @@ function motivo_remoto(array $r): string {
     return $d !== '' ? (string) $d : 'HTTP ' . ($r['http'] ?? '?');
 }
 
-/** Busca equipos e instalaciones en el otro nodo (por nombre y por código). Por la intranet responde enseguida; por el hub puede tardar. */
+/** Minúsculas y sin acentos (para buscar «autoclave» en «Sala de Autoclaves»). */
+function plano(string $s): string {
+    $s = mb_strtolower(trim($s));
+    if (class_exists('Normalizer') && is_string($n = \Normalizer::normalize($s, \Normalizer::FORM_D))) return (string) preg_replace('/\p{Mn}+/u', '', $n);
+    return strtr($s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n', 'à' => 'a', 'è' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u']);
+}
+/** Palabras de una búsqueda (sin las cortas que no ayudan: «de», «la»…). Con «sala de autoclaves: limpieza» quedan sala, autoclaves, limpieza. */
+function palabras(string $q): array {
+    $l = preg_split('/[^\p{L}\p{N}\-\.\/]+/u', plano($q), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    return array_values(array_unique(array_filter($l, fn($w) => mb_strlen($w) >= 3 || preg_match('/\d/', $w))));
+}
+function item_de_recurso(array $x): ?array {
+    $t = $x['resourceType'] ?? ''; if (!in_array($t, ['Device', 'Location'], true) || in_array($x['status'] ?? '', ['inactive', 'entered-in-error', 'suspended'], true)) return null;
+    $perf = implode(' ', (array) ($x['meta']['profile'] ?? []));
+    $tipo = $t === 'Location' ? 'lugar' : (str_contains($perf, 'pim-sistema') ? 'sistema' : (str_contains($perf, 'pim-pma') ? 'equipo-medico' : 'activo'));
+    $lug = $t === 'Location' ? ($x['partOf'] ?? []) : ($x['location'] ?? []);
+    return ['ref' => "$t/" . ($x['id'] ?? ''), 'tipo' => $tipo, 'nombre' => (string) ($x['deviceName'][0]['name'] ?? ($x['name'] ?? '')), 'codigo' => $x['identifier'][0]['value'] ?? null,
+            'lugar' => $lug['display'] ?? null, 'lugar_ref' => $lug['reference'] ?? null];
+}
+/** Clase para mostrar: lugar, instalación, equipo médico u otro activo. */
+const TIPOS_ITEM = ['lugar' => 'lugar', 'sistema' => 'instalación', 'equipo-medico' => 'equipo médico', 'activo' => 'activo'];
+/** Para la respuesta: tipo «equipo» o «lugar» (como en 1.0.0), clase_cod (lugar | sistema | activo | equipo-medico) y clase en palabras. */
+function con_texto(array $i): array { $c = $i['tipo']; return ['tipo' => $c === 'lugar' ? 'lugar' : 'equipo', 'clase_cod' => $c, 'clase' => TIPOS_ITEM[$c] ?? $c] + $i; }
+
+/**
+ * Busca equipos e instalaciones EN VIVO en el otro nodo: el texto puede estar en cualquier parte del nombre (1.1.0: antes solo el
+ * comienzo) y se busca cada palabra; quedan los que tienen todas. Se usa cuando todavía no se trajo la lista del nodo.
+ */
 function buscar(string $par, string $q): array {
     exigir_par($par); $q = trim($q); if (mb_strlen($q) < 2) throw new Fallo(422, 'Escribí al menos 2 letras del nombre o del código');
+    $pal = palabras($q) ?: [plano($q)]; usort($pal, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));   // la palabra más larga filtra mejor en el otro nodo
     $l = []; $err = null;
-    foreach (['Device?device-name=' . rawurlencode($q) . '&_count=30', 'Device?identifier=' . rawurlencode($q) . '&_count=10', 'Location?name=' . rawurlencode($q) . '&_count=20'] as $ruta) {
+    foreach (['Device?device-name:contains=' . rawurlencode($pal[0]) . '&_count=60', 'Device?identifier=' . rawurlencode($q) . '&_count=10', 'Location?name:contains=' . rawurlencode($pal[0]) . '&_count=40'] as $ruta) {
         $r = rpc($par, 'GET', $ruta, null, null, 25);
         if ($r['estado'] !== 'respondido') { $err = $r['estado'] === 'en-cola' ? 'No hay camino al otro nodo ahora: el pedido quedó en la cola de salida' : 'El otro nodo todavía no respondió (hub): probá de nuevo en unos segundos'; break; }
         if ((int) $r['http'] >= 300) { $err = motivo_remoto($r); break; }
         foreach ($r['respuesta']['cuerpo']['entry'] ?? [] as $e) {
-            $x = $e['resource'] ?? []; $ref = ($x['resourceType'] ?? '') . '/' . ($x['id'] ?? '');
-            if (isset($l[$ref]) || in_array($x['status'] ?? '', ['inactive', 'entered-in-error'], true)) continue;
-            $l[$ref] = ['ref' => $ref, 'tipo' => $x['resourceType'] === 'Device' ? 'equipo' : 'lugar', 'nombre' => $x['deviceName'][0]['name'] ?? ($x['name'] ?? $ref),
-                        'codigo' => $x['identifier'][0]['value'] ?? null, 'lugar' => $x['location']['display'] ?? null];
+            $i = item_de_recurso((array) ($e['resource'] ?? [])); if (!$i || isset($l[$i['ref']])) continue;
+            $txt = plano($i['nombre'] . ' ' . ($i['codigo'] ?? '') . ' ' . ($i['lugar'] ?? ''));
+            if (!str_contains($ruta, 'identifier=') && array_filter($pal, fn($w) => !str_contains($txt, $w))) continue;
+            $l[$i['ref']] = con_texto($i);
         }
     }
     if ($err && !$l) throw new Fallo(502, $err);
     return array_values($l);
+}
+
+// ---------------------------------------------------------------- 1.1.0 · lista del otro nodo (para elegir sin saber los nombres)
+const CAT_PAGINA = 400;      // items por pedido: entra holgado en un sobre del hub (512 kB)
+const CAT_FHIR_PAGINA = 50;  // nodos sin Device/$catalogo: búsqueda FHIR paginada
+const CAT_HORAS = 24;        // la lista se renueva sola una vez por día
+function cat_estado(string $par): array {
+    return fila('SELECT * FROM red_catalogo_estado WHERE par = ?', [$par]) ?? ['par' => $par, 'estado' => 'vacio', 'modo' => 'catalogo', 'fase' => 'Location', 'tanda' => 0, 'desde' => 0,
+        'total' => null, 'lugares' => null, 'equipos' => null, 'rpc' => null, 'error' => null, 'iniciado' => null, 'terminado' => null];
+}
+function cat_guardar(array $e): void {
+    $k = ['par', 'estado', 'modo', 'fase', 'tanda', 'desde', 'total', 'lugares', 'equipos', 'rpc', 'error', 'iniciado', 'terminado'];
+    q('REPLACE INTO red_catalogo_estado (' . implode(',', $k) . ') VALUES (' . implode(',', array_fill(0, count($k), '?')) . ')', array_map(fn($c) => $e[$c] ?? null, $k));
+}
+function cat_publico(array $e): array {
+    $n = (int) valor('SELECT COUNT(*) FROM red_catalogo WHERE par = ?', [$e['par']]);
+    return ['estado' => $e['estado'], 'elementos' => $n, 'lugares' => (int) valor("SELECT COUNT(*) FROM red_catalogo WHERE par = ? AND tipo = 'lugar'", [$e['par']]),
+            'bajados' => $e['estado'] === 'bajando' ? (int) valor('SELECT COUNT(*) FROM red_catalogo WHERE par = ? AND tanda = ?', [$e['par'], $e['tanda']]) : null,
+            'total' => $e['total'] !== null ? (int) $e['total'] : null, 'error' => $e['error'],
+            'actualizado' => $e['terminado'] ? date('c', strtotime((string) $e['terminado'])) : null, 'iniciado' => $e['iniciado'] ? date('c', strtotime((string) $e['iniciado'])) : null];
+}
+/** Empieza una tanda nueva. Si ya hay una en curso se respeta mientras sea reciente ($reciente s): la que pide una persona (20 s) descarta
+ *  una tanda vieja que todavía espera una respuesta, para no terminar con lo que el otro nodo tenía minutos atrás. */
+function cat_empezar(string $par, int $reciente = 1800): array {
+    $e = cat_estado($par);
+    if ($e['estado'] === 'bajando' && $e['iniciado'] && strtotime((string) $e['iniciado']) > time() - $reciente) return $e;   // ya está bajando
+    $e = array_merge($e, ['estado' => 'bajando', 'modo' => 'catalogo', 'fase' => 'Location', 'tanda' => (int) $e['tanda'] + 1, 'desde' => 0, 'total' => null, 'rpc' => null, 'error' => null, 'iniciado' => date('Y-m-d H:i:s')]);
+    cat_guardar($e); return $e;
+}
+function cat_meter(string $par, int $tanda, array $items): void {
+    foreach (array_chunk($items, 200) as $lote) {
+        $v = []; $a = [];
+        foreach ($lote as $i) { $v[] = '(?,?,?,?,?,?,?,?,?)';
+            array_push($a, $par, mb_substr($i['ref'], 0, 100), $i['tipo'], mb_substr($i['nombre'] ?: $i['ref'], 0, 200), $i['codigo'] !== null ? mb_substr((string) $i['codigo'], 0, 80) : null,
+                $i['lugar'] !== null ? mb_substr((string) $i['lugar'], 0, 200) : null, $i['lugar_ref'] !== null ? mb_substr((string) $i['lugar_ref'], 0, 100) : null,
+                mb_substr(plano($i['nombre'] . ' ' . ($i['codigo'] ?? '') . ' ' . ($i['lugar'] ?? '') . ' ' . (TIPOS_ITEM[$i['tipo']] ?? '')), 0, 600), $tanda); }
+        q('INSERT INTO red_catalogo (par, ref, tipo, nombre, codigo, lugar, lugar_ref, buscable, tanda) VALUES ' . implode(',', $v) . '
+           ON DUPLICATE KEY UPDATE tipo = VALUES(tipo), nombre = VALUES(nombre), codigo = VALUES(codigo), lugar = VALUES(lugar), lugar_ref = VALUES(lugar_ref), buscable = VALUES(buscable), tanda = VALUES(tanda)', $a);
+    }
+}
+/** Un paso: lee la respuesta del pedido anterior (si llegó), guarda lo recibido y manda el siguiente. Devuelve el estado. $esperar: segundos por pedido. */
+function cat_paso(string $par, int $esperar = 0): array {
+    $e = cat_estado($par); if ($e['estado'] !== 'bajando') return $e;
+    $fin = function (array $e) use ($par): array {
+        q('DELETE FROM red_catalogo WHERE par = ? AND tanda <> ?', [$par, $e['tanda']]);       // lo que el otro nodo ya no tiene
+        $e = array_merge($e, ['estado' => 'listo', 'rpc' => null, 'terminado' => date('Y-m-d H:i:s')]); cat_guardar($e);
+        asentar('pedidos_red.catalogo', ['par' => $par, 'elementos' => (int) valor('SELECT COUNT(*) FROM red_catalogo WHERE par = ?', [$par]), 'modo' => $e['modo']], $par);
+        return $e; };
+    if ($e['rpc']) {
+        $r = rpc_estado((string) $e['rpc']);
+        if (!$r || in_array($r['estado'], ['vencido', 'anulado', 'error'], true)) { $e['estado'] = 'error'; $e['error'] = 'El pedido de la lista no llegó al otro nodo (' . ($r['estado'] ?? 'perdido') . ')'; $e['rpc'] = null; cat_guardar($e); return $e; }
+        if ($r['estado'] !== 'respondido') return $e;                                         // todavía viaja (hub o cola)
+        $http = (int) $r['http']; $c = (array) ($r['respuesta']['cuerpo'] ?? []); $e['rpc'] = null;
+        if ($http >= 300) {
+            if ($e['modo'] === 'catalogo' && in_array($http, [400, 404], true)) { $e = array_merge($e, ['modo' => 'fhir', 'fase' => 'Location', 'desde' => 0]); }   // nodo anterior a 1.8.1
+            else { $e['estado'] = 'error'; $e['error'] = mb_substr(motivo_remoto($r), 0, 300); cat_guardar($e); return $e; }
+        } elseif ($e['modo'] === 'catalogo') {
+            $items = []; $tot = null;
+            foreach ((array) ($c['parameter'] ?? []) as $p) {
+                if (($p['name'] ?? '') === 'total') $tot = (int) $p['valueInteger'];
+                elseif (($p['name'] ?? '') === 'lugares') $e['lugares'] = (int) $p['valueInteger'];
+                elseif (($p['name'] ?? '') === 'equipos') $e['equipos'] = (int) $p['valueInteger'];
+                elseif (($p['name'] ?? '') === 'item') { $x = []; foreach ((array) $p['part'] as $pp) $x[$pp['name']] = $pp['valueString'] ?? ($pp['valueCode'] ?? null);
+                    if (!empty($x['ref']) && preg_match('#^(Device|Location)/[A-Za-z0-9\-\.]{1,64}$#', (string) $x['ref']))
+                        $items[] = ['ref' => $x['ref'], 'tipo' => isset(TIPOS_ITEM[$x['tipo'] ?? '']) ? $x['tipo'] : 'activo', 'nombre' => (string) ($x['nombre'] ?? ''), 'codigo' => $x['codigo'] ?? null, 'lugar' => $x['lugar'] ?? null, 'lugar_ref' => $x['lugarRef'] ?? null]; }
+            }
+            cat_meter($par, (int) $e['tanda'], $items); $e['total'] = $tot; $e['desde'] = (int) $e['desde'] + count($items);
+            if (!$items || ($tot !== null && $e['desde'] >= $tot)) return $fin($e);
+        } else {
+            $items = []; foreach ((array) ($c['entry'] ?? []) as $x) if ($i = item_de_recurso((array) ($x['resource'] ?? []))) $items[] = $i;
+            cat_meter($par, (int) $e['tanda'], $items);
+            $sig = (bool) array_filter((array) ($c['link'] ?? []), fn($k) => ($k['relation'] ?? '') === 'next');
+            if ($sig) $e['desde'] = (int) $e['desde'] + CAT_FHIR_PAGINA;
+            elseif ($e['fase'] === 'Location') { $e['fase'] = 'Device'; $e['desde'] = 0; }
+            else return $fin($e);
+        }
+    }
+    $ruta = $e['modo'] === 'catalogo' ? 'Device/$catalogo?_count=' . CAT_PAGINA . '&_offset=' . (int) $e['desde']
+        : ($e['fase'] === 'Location' ? 'Location?status=active' : 'Device?status=active') . '&_count=' . CAT_FHIR_PAGINA . '&_offset=' . (int) $e['desde'];
+    try { $r = rpc($par, 'GET', $ruta, null, null, $esperar); $e['rpc'] = $r['id']; }
+    catch (\Throwable $x) { $e['estado'] = 'error'; $e['error'] = mb_substr($x->getMessage(), 0, 300); }
+    cat_guardar($e);
+    return $e;
+}
+/** Baja la lista durante hasta $segundos (por la intranet alcanza para miles de items; por el hub sigue la tarea). */
+function cat_bajar(string $par, int $segundos = 40, bool $empezar = false): array {
+    exigir_par($par); $t0 = time();
+    $e = $empezar ? cat_empezar($par, 20) : cat_estado($par);
+    while ($e['estado'] === 'bajando' && time() - $t0 < $segundos) {
+        $antes = [$e['rpc'], $e['desde'], $e['fase'], $e['modo']];
+        $e = cat_paso($par, max(1, min(20, $segundos - (time() - $t0))));
+        if ($e['estado'] === 'bajando' && $e['rpc'] && [$e['rpc'], $e['desde'], $e['fase'], $e['modo']] === $antes) break;   // sigue viajando: lo trae la tarea
+    }
+    return cat_publico(cat_estado($par));
+}
+/** Tarea: termina las listas a medio bajar y renueva una vez por día las de todos los vínculos activos. */
+function catalogo_tarea(): array {
+    $c = ['listos' => 0, 'bajando' => 0, 'errores' => 0]; $t0 = time();
+    foreach (nodos() as $n) {
+        if (time() - $t0 > 45) break;
+        $e = cat_estado($n['par']);
+        $vieja = !$e['terminado'] || strtotime((string) $e['terminado']) < time() - CAT_HORAS * 3600;
+        $reintentar = $e['estado'] === 'error' && (!$e['iniciado'] || strtotime((string) $e['iniciado']) < time() - 6 * 3600);
+        try { if ($e['estado'] !== 'bajando' && ($vieja && $e['estado'] !== 'error' || $reintentar)) cat_empezar($n['par']);
+              $p = cat_estado($n['par'])['estado'] === 'bajando' ? cat_bajar($n['par'], 20) : cat_publico($e); }
+        catch (\Throwable) { $c['errores']++; continue; }
+        $c[$p['estado'] === 'listo' ? 'listos' : ($p['estado'] === 'error' ? 'errores' : 'bajando')]++;
+    }
+    return $c;
+}
+/** Busca en la lista guardada: cada palabra en cualquier parte del nombre, el código, el lugar o la clase. Filtros: lugar (ref) y tipo. */
+function catalogo(string $par, string $q, string $lugar = '', string $tipo = '', int $limite = 60): array {
+    $v = exigir_par($par); $limite = max(1, min(300, $limite));
+    $w = ['par = ?']; $a = [$v['par']];
+    foreach (palabras($q) ?: (mb_strlen(trim($q)) >= 1 ? [plano($q)] : []) as $p) { $w[] = 'buscable LIKE ?'; $a[] = '%' . addcslashes($p, '%_\\') . '%'; }
+    if ($lugar !== '') { $w[] = '(lugar_ref = ? OR ref = ?)'; $a[] = $lugar; $a[] = $lugar; }
+    if ($tipo !== '' && isset(TIPOS_ITEM[$tipo])) { $w[] = 'tipo = ?'; $a[] = $tipo; }
+    $where = implode(' AND ', $w);
+    $n = (int) valor("SELECT COUNT(*) FROM red_catalogo WHERE $where", $a);
+    $l = filas("SELECT ref, tipo, nombre, codigo, lugar, lugar_ref FROM red_catalogo WHERE $where ORDER BY tipo = 'lugar' DESC, nombre LIMIT $limite", $a);
+    $parcial = false;
+    // nada tiene TODAS las palabras (p. ej. se escribió también el trabajo: «sala de autoclaves: limpieza profunda»): los que tienen más
+    if (!$n && count($pal = palabras($q)) > 1) {
+        $w2 = array_values(array_filter($w, fn($c) => $c !== 'buscable LIKE ?')); $a2 = [$v['par']];
+        if ($lugar !== '') array_push($a2, $lugar, $lugar); if ($tipo !== '' && isset(TIPOS_ITEM[$tipo])) $a2[] = $tipo;
+        $sc = implode(' + ', array_fill(0, count($pal), '(buscable LIKE ?)')); $ap = array_map(fn($p) => '%' . addcslashes($p, '%_\\') . '%', $pal);
+        $wh = implode(' AND ', $w2);
+        $n = (int) valor("SELECT COUNT(*) FROM red_catalogo WHERE $wh AND ($sc) > 0", array_merge($a2, $ap));
+        $l = filas("SELECT ref, tipo, nombre, codigo, lugar, lugar_ref, ($sc) AS puntos FROM red_catalogo WHERE $wh AND ($sc) > 0 ORDER BY puntos DESC, tipo = 'lugar' DESC, nombre LIMIT $limite", array_merge($ap, $a2, $ap));
+        $l = array_map(function ($x) { unset($x['puntos']); return $x; }, $l); $parcial = $n > 0;
+    }
+    return ['catalogo' => cat_publico(cat_estado($v['par'])), 'coincidencias' => $n, 'parcial' => $parcial, 'resultados' => array_map('Modulos\PedidosRed\con_texto', $l)];
+}
+/** Lugares del otro nodo con cuántos equipos e instalaciones tiene cada uno (para recorrer la lista por lugar). */
+function lugares(string $par): array {
+    $v = exigir_par($par);
+    return filas("SELECT c.ref, c.nombre, c.codigo, c.lugar AS dentro_de, (SELECT COUNT(*) FROM red_catalogo d WHERE d.par = c.par AND d.lugar_ref = c.ref AND d.tipo <> 'lugar') AS equipos
+                  FROM red_catalogo c WHERE c.par = ? AND c.tipo = 'lugar' ORDER BY c.nombre LIMIT 3000", [$v['par']]);
+}
+/** Últimas órdenes de un equipo o lugar en el otro nodo (consulta; con el rol que el otro nodo le dio a este). */
+function historial(string $par, string $ref): array {
+    exigir_par($par);
+    if (!preg_match('#^(Device|Location)/[A-Za-z0-9\-\.]{1,64}$#', $ref)) throw new Fallo(422, 'Elegí un equipo o lugar del otro nodo');
+    $r = rpc($par, 'GET', (str_starts_with($ref, 'Device/') ? 'Task?focus=' : 'Task?location=') . rawurlencode($ref) . '&_count=15&_sort=-_lastUpdated', null, null, 25);
+    if ($r['estado'] !== 'respondido') throw new Fallo(502, 'El otro nodo todavía no respondió: probá de nuevo en unos segundos');
+    if ((int) $r['http'] >= 300) throw new Fallo(502, motivo_remoto($r));
+    asentar('pedidos_red.consulta', ['par' => $par, 'ref' => $ref], $par);
+    return array_map(fn($e) => ['numero' => $e['resource']['identifier'][0]['value'] ?? '', 'estado' => $e['resource']['businessStatus']['coding'][0]['code'] ?? ($e['resource']['status'] ?? ''),
+        'prioridad' => $e['resource']['priority'] ?? '', 'creada' => $e['resource']['authoredOn'] ?? null, 'que' => $e['resource']['code']['text'] ?? ($e['resource']['code']['coding'][0]['display'] ?? ''),
+        'responsable' => $e['resource']['owner']['display'] ?? ''], (array) ($r['respuesta']['cuerpo']['entry'] ?? []));
 }
 
 /** Crea el pedido en el otro nodo (ServiceRequest; el Servidor PIM del otro lado genera la orden y devuelve su referencia). */

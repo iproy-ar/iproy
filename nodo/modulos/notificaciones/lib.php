@@ -54,6 +54,11 @@ function fuentes(): array {
             'estado' => ['t' => 'Estado nuevo', 'op' => $estados, 'defecto' => ['finalizada']],
             'prioridad' => ['t' => 'Prioridad', 'op' => $prio],
         ]],
+        // 1.1.0: pedidos de insumos del pañol (módulo stock): alta, recepción parcial o total y anulación
+        'stock/pedido' => ['nombre' => 'Pedido de insumos', 'ayuda' => 'Se hace un pedido de insumos al pañol o cambia su estado (recibido, anulado).', 'requiere' => 'stock', 'campos' => [
+            'estado' => ['t' => 'Estado', 'op' => ['Solicitado' => 'Solicitado', 'Recibido parcial' => 'Recibido parcial', 'Recibido' => 'Recibido', 'Anulado' => 'Anulado'], 'defecto' => ['Solicitado']],
+            'prioridad' => ['t' => 'Prioridad', 'op' => $prio],
+        ]],
     ];
 }
 
@@ -85,6 +90,12 @@ function componer(string $tema, array $d): array {
         if (!in_array($ev, ['activada', 'retorno'], true)) $add('Usuario', $d['usuario'] ?? null);
         $nivel = $ev === 'activada' ? ((int) ($d['prioridad'] ?? 4) <= 2 ? 'critico' : 'alerta') : ($ev === 'retorno' ? 'ok' : 'info');
         $clave = 'alarma:' . ($d['id'] ?? '?') . ':' . $ev;
+    } elseif ($tema === 'stock/pedido') {
+        $num = (string) ($d['numero'] ?? ''); $est = (string) ($d['estado'] ?? 'Solicitado');
+        $titulo = $est === 'Solicitado' ? "Pedido de insumos nuevo $num" : "Pedido de insumos $num: " . mb_strtolower($est);
+        $add('Pedido', $num); $add('Estado', $est); $add('Prioridad', isset($d['prioridad']) ? $op('prioridad', $d['prioridad']) : null); $add('Banda PIM', $d['banda'] ?? null); $add('Renglones', $d['renglones'] ?? null);
+        $nivel = in_array($d['prioridad'] ?? '', ['stat', 'asap'], true) && $est === 'Solicitado' ? 'critico' : ($est === 'Recibido' ? 'ok' : ($est === 'Anulado' ? 'alerta' : 'info'));
+        $clave = 'pedido:' . $num . ':' . $est;
     } else {
         $orden = str_starts_with($tema, 'pim/Task/');
         $que = $orden ? 'Orden' : 'Solicitud';
@@ -93,19 +104,28 @@ function componer(string $tema, array $d): array {
         $add($que, $num); $add('Estado', isset($d['estado']) ? ($orden ? (fuentes()['pim/Task/update']['campos']['estado']['op'][$d['estado']] ?? $d['estado']) : $d['estado']) : null);
         $add('Prioridad', isset($d['prioridad']) ? (fuentes()['pim/Task/create']['campos']['prioridad']['op'][$d['prioridad']] ?? $d['prioridad']) : null);
         $add('Tipo', isset($d['tipo_mant']) ? (fuentes()['pim/Task/create']['campos']['tipo_mant']['op'][$d['tipo_mant']] ?? $d['tipo_mant']) : null);
-        $add('Detalle', $d['descripcion'] ?? null);
+        $add('Servicio', $d['local_nombre'] ?? null); $add('Detalle', $d['descripcion'] ?? null);
         $nivel = in_array($d['prioridad'] ?? '', ['stat', 'asap'], true) ? 'critico' : (in_array($d['estado'] ?? '', ['finalizada', 'conformada'], true) ? 'ok' : 'info');
         $clave = ($orden ? 'orden:' : 'solicitud:') . ($d['id'] ?? '?') . ':' . ($d['estado'] ?? 'alta');
     }
     return ['titulo' => mb_substr($titulo, 0, 190), 'renglones' => $r, 'nivel' => $nivel, 'clave' => mb_substr($clave, 0, 140)];
 }
 
+/** 1.2.0: destinatario especial del canal correo: el correo del servicio que hizo el pedido (módulo requerimientos, Configuración › Correos de servicios). */
+const DEST_SERVICIO = '{servicio}';
+function correo_del_servicio(array $datos, bool $prueba): string {
+    if (!\Nucleo\modulo('requerimientos')) return '';
+    \Nucleo\incluir('requerimientos');
+    try { [$e, $o] = \Modulos\Requerimientos\correo_servicio((string) ($datos['local'] ?? '')); } catch (\Throwable) { return ''; }
+    return $e;
+}
 /** Destinatarios de una regla, validados según el canal. */
 function destinos(string $canal, string $texto): array {
     $l = array_values(array_unique(array_filter(array_map('trim', preg_split($canal === 'webhook' ? '/[\s,;]+/' : '/[,;\s]+/', $texto) ?: []))));
     if (!$l) throw new Fallo(422, 'Falta a quién avisar');
     if (count($l) > 20) throw new Fallo(422, 'Hasta 20 destinatarios por regla');
     foreach ($l as $d) {
+        if ($canal === 'correo' && $d === DEST_SERVICIO) continue;   // 1.2.0: el correo del servicio que hizo el pedido
         if (mb_strlen($d) > 400) throw new Fallo(422, 'Destinatario demasiado largo');
         $ok = match ($canal) {
             'correo' => (bool) filter_var($d, FILTER_VALIDATE_EMAIL),
@@ -179,6 +199,7 @@ function encolar_regla(array $r, string $tema, array $datos, int $evento_id, boo
     $n = 0;
     foreach (array_map('trim', explode(',', (string) $r['destino'])) as $dest) {
         if ($dest === '') continue;
+        if ($dest === DEST_SERVICIO) { $dest = $r['canal'] === 'correo' ? correo_del_servicio($datos, $prueba) : ''; if ($dest === '') continue; }   // sin correo del servicio ni correo por defecto: ese aviso no sale
         // silencio: mismo motivo, misma regla y mismo destinatario dentro de la ventana → queda registrado, no se envía
         $callado = !$prueba && (int) $r['silencio_min'] > 0 && valor("SELECT 1 FROM ntf_envio WHERE regla_id = ? AND clave = ? AND destino = ? AND estado <> 'descartado'
             AND creado > NOW() - INTERVAL ? MINUTE LIMIT 1", [(int) $r['id'], $m['clave'], $dest, (int) $r['silencio_min']]);
@@ -320,6 +341,7 @@ function resumen(array $cfg): array {
 function ejemplo(string $tema): array {
     return match ($tema) {
         'alarmas/cambio' => ['id' => 0, 'etiqueta' => 'EJEMPLO-PRESION-BAJA', 'punto' => 'PRESION', 'evento' => 'activada', 'de' => 'normal', 'a' => 'no-reconocida', 'prioridad' => 2, 'mensaje' => 'Presión por debajo del mínimo (ejemplo)', 'valor' => 3.4],
+        'stock/pedido' => ['numero' => 'PED-EJEMPLO-001-C', 'estado' => 'Solicitado', 'prioridad' => 'urgent', 'banda' => 'C', 'renglones' => 3],
         'pim/ServiceRequest/create' => ['id' => 'ejemplo', 'numero' => 'SOL-EJEMPLO', 'estado' => 'active', 'prioridad' => 'urgent', 'descripcion' => 'Pérdida de agua en el local 12 (ejemplo)'],
         'pim/Task/create' => ['id' => 'ejemplo', 'numero' => 'OT-EJEMPLO', 'estado' => 'solicitada', 'prioridad' => 'urgent', 'tipo_mant' => 'correctivo-inmediato', 'descripcion' => 'Revisar pérdida de agua en el local 12 (ejemplo)'],
         default => ['id' => 'ejemplo', 'numero' => 'OT-EJEMPLO', 'estado' => 'finalizada', 'prioridad' => 'routine', 'tipo_mant' => 'correctivo-diferido', 'descripcion' => 'Cambio de luminaria (ejemplo)'],

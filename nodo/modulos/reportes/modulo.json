@@ -1,7 +1,7 @@
 {
   "id": "reportes",
   "nombre": "Reportes (auditoría y empresas)",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "abi": 1,
   "nucleo": ">=1.7 <2.0",
   "estabilidad": "pruebas",
@@ -32,8 +32,11 @@
     ],
     "reportes.pronosticos": [
       "GM"
-    ]
+    ],
+    "reportes.informe": [],
+    "reportes.informes": []
   },
+  "concedibles": ["reportes.informe", "reportes.informes"],
   "suscribe": {
     "pim/Task/+": "eventos.php",
     "stock/movimiento": "eventos_stock.php",

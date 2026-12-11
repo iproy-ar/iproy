@@ -44,7 +44,11 @@ const PROTEGIDO = [                                  // nunca se renombran (est�
 ];
 const PLANTILLAS = [
     'gestion-mantenimiento' => ['descripcion' => 'Gestión de mantenimiento completa: órdenes, solicitudes, inventario, stock del pañol, preventivos, alarmas ISA-18.2, telemetría, MQTT, Modbus, equipos médicos por IHE MEM-DMC y migración de datos de otros sistemas.',
-                                'modulos' => ['pim', 'stock', 'telemetria', 'alarmas', 'preventivos', 'mqtt', 'modbus', 'mem', 'migracion', 'intercambio']],
+                                'modulos' => ['pim', 'stock', 'telemetria', 'alarmas', 'preventivos', 'mqtt', 'modbus', 'mem', 'migracion', 'intercambio',
+                                              // 1.8.1: los paneles que usa el sistema anterior (Req. Mantenimiento, Req. Ing. Clinica, Ver Sábanas, reportes, auditoría, avisos, paneles y widgets)
+                                              'requerimientos', 'reportes', 'auditoria', 'notificaciones', 'paneles', 'widgets',
+                                              // 1.8.1: pedir trabajos a otros nodos y Dash-gráficas (con el auditor central)
+                                              'pedidos_red', 'dash_graficas']],
     'mantenimiento-basico'  => ['descripcion' => 'Órdenes, solicitudes, inventario, stock del pañol y preventivos (sin integración industrial).',
                                 'modulos' => ['pim', 'stock', 'preventivos']],
     'monitoreo-industrial'  => ['descripcion' => 'Telemetría, alarmas ISA-18.2, MQTT y Modbus sobre el inventario PIM (tipo SCADA liviano).',
@@ -371,8 +375,16 @@ function cmd_actualizar(array $o): void {
     $movidos = [];
     foreach (scandir($nuevo) as $n) {
         if ($n === '.' || $n === '..' || in_array($n, $CONSERVAR, true)) continue;
-        if (file_exists("$dir/$n") || is_link("$dir/$n")) rename("$dir/$n", "$bk/$n");
-        rename("$nuevo/$n", "$dir/$n"); $movidos[] = $n;
+        // 1.8.1: en Windows una carpeta abierta (Explorador, antivirus, indexador) no se deja renombrar: se copia archivo por archivo; si tampoco se puede, se frena acá
+        if (file_exists("$dir/$n") || is_link("$dir/$n")) {
+            if (!renombrar_con_reintentos("$dir/$n", "$bk/$n")) {
+                if (!copiar_arbol("$dir/$n", "$bk/$n")) salir("No se pudo respaldar «{$n}» (¿hay una ventana o un programa usando esa carpeta?). Ya cambiado: " . (implode(', ', $movidos) ?: 'nada') . ". Código anterior: $bk");
+                if (!sobrescribir("$dir/$n", "$nuevo/$n")) salir("No se pudo reemplazar «{$n}» archivo por archivo: cerrá lo que lo use y repetí con «actualizar … forzar». Código anterior: $bk");
+                $movidos[] = $n; continue;
+            }
+        }
+        if (!renombrar_con_reintentos("$nuevo/$n", "$dir/$n") && !copiar_arbol("$nuevo/$n", "$dir/$n")) salir("No se pudo poner «{$n}» nuevo. Código anterior: $bk");
+        $movidos[] = $n;
     }
     @mkdir("$dir/modulos.disponibles", 0755, true);
     foreach (glob("$dir/modulos/*", GLOB_ONLYDIR) ?: [] as $md) if (!in_array(basename($md), $quiero, true)) rename($md, "$dir/modulos.disponibles/" . basename($md));
@@ -403,6 +415,30 @@ function copia_simple(string $o, string $d): void {
         if ($n === '.' || $n === '..' || in_array($n, EXCLUIR, true) || is_link("$o/$n")) continue;
         if (is_dir("$o/$n")) copia_simple("$o/$n", "$d/$n"); else { copy("$o/$n", "$d/$n"); @chmod("$d/$n", fileperms("$o/$n") & 0777); }
     }
+}
+/**
+ * 1.8.1: en Windows un rename de carpeta falla un rato después de cerrar los procesos (antivirus, indexador, el propio FrankenPHP terminando):
+ * se reintenta hasta ~6 s antes de pasar a copiar archivo por archivo. En Linux el primer intento alcanza.
+ */
+function renombrar_con_reintentos(string $de, string $a): bool {
+    $n = PHP_OS_FAMILY === 'Windows' ? 7 : 1;
+    for ($i = 0; $i < $n; $i++) { if (@rename($de, $a)) return true; clearstatcache(); if ($i < $n - 1) usleep(250000 * ($i + 1)); }
+    if (PHP_OS_FAMILY === 'Windows') dice("  · «" . basename($de) . "» sigue en uso: se copia archivo por archivo");
+    return false;
+}
+/** 1.8.1: copia recursiva (para cuando rename no puede). Devuelve false si algo no se copió. */
+function copiar_arbol(string $a, string $b): bool {
+    if (is_dir($a) && !is_link($a)) { if (!is_dir($b) && !@mkdir($b, 0755, true)) return false; $ok = true;
+        foreach (scandir($a) as $n) if ($n !== '.' && $n !== '..') $ok = copiar_arbol("$a/$n", "$b/$n") && $ok; return $ok; }
+    return @copy($a, $b);
+}
+/** 1.8.1: deja $dst igual a $src sin renombrar $dst: copia encima y quita lo que ya no está. */
+function sobrescribir(string $dst, string $src): bool {
+    if (!is_dir($src) || is_link($src)) return @copy($src, $dst);
+    if (!is_dir($dst) && !@mkdir($dst, 0755, true)) return false; $ok = true;
+    foreach (scandir($dst) as $n) if ($n !== '.' && $n !== '..' && !file_exists("$src/$n")) { borrar("$dst/$n"); $ok = !file_exists("$dst/$n") && $ok; }
+    foreach (scandir($src) as $n) if ($n !== '.' && $n !== '..') $ok = (is_dir("$src/$n") ? sobrescribir("$dst/$n", "$src/$n") : @copy("$src/$n", "$dst/$n")) && $ok;
+    return $ok;
 }
 function borrar(string $d): void {
     if (!file_exists($d) && !is_link($d)) return;

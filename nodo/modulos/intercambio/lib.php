@@ -23,7 +23,7 @@ use function Nucleo\{q, fila, filas, valor, pdo, asentar, producto, nodo, inclui
 
 require_once __DIR__ . '/formato.php';
 
-const DESTINOS_MIGRACION = ['servicios', 'empresas', 'equipos', 'sistemas', 'ordenes', 'tareas_pmp', 'planes'];
+const DESTINOS_MIGRACION = ['servicios', 'empresas', 'equipos', 'sistemas', 'ordenes', 'tareas_pmp', 'semanas_pmp', 'planes'];
 const DESTINOS_PROPIOS = ['proveedores' => 'stock', 'insumos' => 'stock', 'usuarios' => null];
 const PAGINA = 4000;          // filas del origen por pedido en las tablas largas
 
@@ -140,7 +140,8 @@ function filas_paso(string $id, array $p, int $desde = 0, int $cuantas = PHP_INT
         foreach ((array) ($p['filtro'] ?? []) as $c => $v) if (!in_array((string) ($r[$c] ?? ''), array_map('strval', (array) $v), true)) continue 2;
         $f = ['_fila' => $n];
         foreach ((array) $p['campos'] as $campo => $e) $f[$campo] = expr($r, $e);
-        foreach ($unir as [$u, $ix]) { $x = $ix[(string) ($r[(string) $u['desde']] ?? '')] ?? null; foreach ((array) $u['traer'] as $campo => $e) $f[$campo] = $x ? expr($x, $e) : ($f[$campo] ?? ''); }
+        // 1.1.0: «desde» puede nombrar un campo que trajo un «unir» anterior (cadena: semana › plan › activo)
+        foreach ($unir as [$u, $ix]) { $x = $ix[(string) ($r[(string) $u['desde']] ?? $f[(string) $u['desde']] ?? '')] ?? null; foreach ((array) $u['traer'] as $campo => $e) $f[$campo] = $x ? expr($x, $e) : ($f[$campo] ?? ''); }
         foreach ((array) ($p['fijos'] ?? []) as $campo => $v) $f[$campo] = (string) $v;
         foreach ($val as $campo => $mapa) if (isset($f[$campo]) && isset($mapa[norm($f[$campo])])) $f[$campo] = $mapa[norm($f[$campo])];
         $o[] = $f;
@@ -162,7 +163,7 @@ function detalle(string $id): array {
         $E = ix_est_leer($id); if ($E['tipo'] !== 'imp') throw new IxError('ese paquete no es una importación');
         $t = $E['fase'] === 'verificado' ? traduccion($id) : null; $pasos = [];
         foreach ((array) ($t['pasos'] ?? []) as $i => $p) {
-            $d = (string) ($p['destino'] ?? ''); $mod = in_array($d, ['tareas_pmp', 'planes'], true) ? 'preventivos' : (DESTINOS_PROPIOS[$d] ?? null);
+            $d = (string) ($p['destino'] ?? ''); $mod = in_array($d, ['tareas_pmp', 'semanas_pmp', 'planes'], true) ? 'preventivos' : (DESTINOS_PROPIOS[$d] ?? null);
             $pasos[] = ['n' => $i, 'destino' => $d, 'titulo' => (string) ($p['titulo'] ?? $d), 'tabla' => (string) ($p['tabla'] ?? ''),
                 'conocido' => in_array($d, DESTINOS_MIGRACION, true) || array_key_exists($d, DESTINOS_PROPIOS), 'falta_modulo' => $mod !== null && !\Nucleo\modulo($mod) ? $mod : null,
                 'ultimo' => $E['trad'][(string) $i] ?? null];
@@ -205,12 +206,14 @@ function traducir(string $id, int $n, bool $simular, int $desde, array $u): arra
         if (in_array($d, DESTINOS_MIGRACION, true)) {
             incluir('migracion');
             $campos = array_keys(\Modulos\Migracion\DESTINOS[$d]['campos']);
+            // 1.8.1: si un paso anterior del mismo paquete ya cargó este destino (p. ej. Servicios y Ubicaciones), este solo agrega lo que falta: no se pisan entre sí
+            $soloNuevos = !empty($p['solo_nuevos']) || (bool) array_filter(array_slice($t['pasos'], 0, $n), fn($q) => ($q['destino'] ?? '') === $d);
             [$b0, $t0] = explode('.', (string) $p['tabla'], 2); $total = (int) (ix_imp_manifiesto($id)['bases'][$b0]['tablas'][$t0]['filas'] ?? 0);
             $leidas = min($desde + PAGINA, $total); $fin = $leidas >= $total;
             $cols = array_keys((array) $p['campos']); foreach ((array) ($p['unir'] ?? []) as $un) foreach (array_keys((array) $un['traer']) as $c) $cols[] = $c; foreach (array_keys((array) ($p['fijos'] ?? [])) as $c) $cols[] = $c;
             $mapa = []; foreach ($campos as $c) if (in_array($c, $cols, true)) $mapa[$c] = $c;
             $res = \Modulos\Migracion\cargar(['tipo' => 'paquete', 'paquete' => $id, 'paso' => $n, 'desde' => $desde, 'cuantas' => PAGINA, 'nombre' => ($E['sistema'] ?? '') . ' · ' . ($p['titulo'] ?? $d)],
-                $d, $mapa, $simular, !empty($p['crear_faltantes']), $u, cfg_modulo('migracion'), ['agrupar' => true, 'habilitar' => false]);
+                $d, $mapa, $simular, !empty($p['crear_faltantes']), $u, cfg_modulo('migracion'), ['agrupar' => true, 'habilitar' => false, 'solo_nuevos' => $soloNuevos]);
             if (!$fin) $sigue = $leidas;
             if ($d === 'ordenes' && !$simular && ($ks = clave_sistema((string) ($E['sistema'] ?? ''))) !== '') {
                 $ns = []; foreach (filas_paso($id, $p, $desde, PAGINA)[1] as $f) if (($f['numero'] ?? '') !== '') $ns[] = substr((string) $f['numero'], 0, 30);

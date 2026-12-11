@@ -18,7 +18,8 @@ use function Nucleo\{q, fila, filas, pim, asentar, pdo};
 
 const NS_PIM = 'https://iproy.com.ar/fhir';   // espacio de nombres canónico de PIM (docs/dominio-canonico.md)
 const FRECS = ['D' => ['Diaria', 1], 'SM' => ['Semanal', 1], 'Q' => ['Quincenal', 2], 'M' => ['Mensual', 4], 'B' => ['Bimestral', 8],
-               'T' => ['Trimestral', 13], 'S' => ['Semestral', 26], 'A' => ['Anual', 52], '2A' => ['Cada 2 años', 104]];
+               'T' => ['Trimestral', 13], 'S' => ['Semestral', 26], 'A' => ['Anual', 52], '2A' => ['Cada 2 años', 104],
+               'C' => ['Cuatrimestral', 17], '11S' => ['Cada 11 semanas', 11]];   // 2.3.0: las dos que usa el SMP del sistema anterior
 const CAMPOS_TAREA = ['sistema' => 120, 'ubicacion' => 120, 'instalacion' => 120, 'sector' => 120, 'categoria' => 120, 'parte' => 160, 'preventivo' => 300,
                       'predictivo' => 300, 'personal' => 60, 'hoja_vida' => 60, 'inspeccion' => 60, 'insumos' => 300, 'responsable' => 80];
 
@@ -47,7 +48,7 @@ function frec_de_texto(?string $t): ?string {
     $t = preg_replace('/\s+/', ' ', $t);
     if (isset(FRECS[strtoupper($t)])) return strtoupper($t);
     $m = ['diari' => 'D', 'semanal' => 'SM', 'quincenal' => 'Q', 'mensual' => 'M', 'bimestral' => 'B', 'trimestral' => 'T', 'semestral' => 'S', 'anual' => 'A',
-          'bienal' => '2A', '2 anos' => '2A', 'cada 2 anos' => '2A', 'dos anos' => '2A'];
+          'bienal' => '2A', '2 anos' => '2A', 'cada 2 anos' => '2A', 'dos anos' => '2A', 'cuatrimestral' => 'C', 'oncesemanal' => '11S', 'cada 11 semanas' => '11S', '11 semanas' => '11S'];
     foreach ($m as $k => $v) if (str_starts_with($t, $k)) return $v;
     return null;
 }
@@ -277,6 +278,30 @@ function cumplimiento(int $anio): array {
     return array_map(fn($x) => array_map('intval', $x), $l);
 }
 
+/** 2.3.0 · Mapa del año (como el SMP del sistema anterior): cada tarea activa con el estado de cada semana programada.
+ *  Estado: h hecha · n no se hizo · x no aplica · a atrasada (semana pasada sin resolver) · p programada (esta semana o futura).
+ *  celdas: [tarea, semana, estado, fecha real, usuario, nota, número de orden, días de la diaria]. hechos_mes: [tarea, AAAA-MM, cantidad] de los últimos 12 meses. */
+function mapa(int $anio): array {
+    semana_valida($anio, 1);
+    [$ya, $wa] = semana_de(date('Y-m-d')); $N = semanas_anio($anio);
+    $ts = filas('SELECT * FROM pmp_tarea WHERE activa = 1 ORDER BY sistema, ubicacion, activo_nombre, orden_fila, id LIMIT 5000');
+    $celdas = [];
+    foreach (filas('SELECT s.tarea_id, s.semana, o.numero, e.resultado, e.fecha_real, e.usuario, e.nota, e.dias
+                    FROM pmp_semana s JOIN pmp_tarea t ON t.id = s.tarea_id AND t.activa = 1
+                    LEFT JOIN pmp_orden o ON o.anio = s.anio AND o.semana = s.semana AND o.activo_id = t.activo_id
+                    LEFT JOIN pmp_ejecucion e ON e.orden_id = o.id AND e.tarea_id = t.id WHERE s.anio = ? ORDER BY s.tarea_id, s.semana', [$anio]) as $c) {
+        $w = (int) $c['semana']; $pasada = $anio < $ya || ($anio === $ya && $w < $wa);
+        $e = match ($c['resultado']) { 'hecha' => 'h', 'no_hecha' => 'n', 'no_aplica' => 'x', default => $pasada ? 'a' : 'p' };
+        $celdas[] = [(int) $c['tarea_id'], $w, $e, $c['fecha_real'], $c['usuario'], $c['nota'], $c['numero'], $c['dias']];
+    }
+    $desde = date('Y-m-01', strtotime(date('Y-m-01') . ' -11 months'));
+    $hm = array_map(fn($x) => [(int) $x['tarea_id'], $x['m'], (int) $x['n']],
+        filas("SELECT e.tarea_id, DATE_FORMAT(e.fecha_real, '%Y-%m') m, COUNT(*) n FROM pmp_ejecucion e WHERE e.resultado = 'hecha' AND e.fecha_real >= ? GROUP BY e.tarea_id, m", [$desde]));
+    [$d, $h] = $anio === $ya ? rango_semana($ya, $wa) : [null, null];
+    return ['anio' => $anio, 'semanas' => $N, 'actual' => $ya === $anio ? $wa : null, 'hoy' => date('Y-m-d'), 'semana_desde' => $d, 'semana_hasta' => $h, 'meses' => meses_semanas($anio),
+            'frecuencias' => FRECS, 'tareas' => array_map(fn($t) => ['id' => (int) $t['id']] + $t, $ts), 'celdas' => $celdas, 'hechos_mes' => $hm, 'iru' => iru_lista(), 'nodos' => nodos_vacios()];
+}
+
 // ------------------------------------------------------------------ relevamiento en recorrida (borradores del operario → revisión del Gestor)
 const RELEV_ESTADOS = ['enviado', 'aprobado', 'rechazado'];
 function guardar_relevamiento(array $c, array $u): array {
@@ -392,6 +417,32 @@ function guardar_plantilla(array $c): array {
  * Filas: activo, preventivo, sistema, ubicacion, instalacion, sector, categoria, parte, predictivo, personal, hoja_vida, inspeccion, frecuencia, proxima (fecha → semana de inicio).
  * Repetible (clave de origen); si trae próxima ejecución y frecuencia, marca el cronograma del año de esa fecha desde su semana.
  */
+/** 2.3.0 · Semanas marcadas del cronograma traídas de otro sistema (p. ej. smp_semana del sistema anterior): marca exactamente esas semanas,
+ *  como puestas a mano, en la tarea ya importada (misma clave que importar_tareas: equipo + parte + preventivo). Repetible: no duplica. */
+function importar_semanas(array $filas, bool $simular): array {
+    $c = ['nuevo' => 0, 'igual' => 0, 'error' => 0, 'sin_referencia' => 0, 'sin_marca' => 0]; $err = []; $act = []; $tar = []; $anios = []; $limpias = [];
+    foreach ($filas as $x) {
+        $fila = $x['_fila'] ?? null; $cod = trim((string) ($x['activo'] ?? '')); $prev = trim((string) ($x['preventivo'] ?? ''));
+        $est = mb_strtolower(trim((string) ($x['estado'] ?? 'prog')));
+        if (in_array($est, ['libre', 'noaplica', 'no aplica', '0', 'no'], true)) { $c['sin_marca']++; continue; }
+        $y = (int) ($x['anio'] ?? 0); $w = (int) ($x['semana'] ?? 0);
+        if ($cod === '' || $prev === '' || $y < 2000 || $y > 2100 || $w < 1 || $w > semanas_anio($y)) { $c['error']++; if (count($err) < 100) $err[] = ['fila' => $fila, 'motivo' => 'Faltan equipo, tarea, año o semana válidos']; continue; }
+        if (!array_key_exists($cod, $act)) { try { $act[$cod] = activo_pim($cod); } catch (Fallo $e) { $act[$cod] = null; } }
+        if (!$act[$cod]) { $c['sin_referencia']++; if (count($err) < 100) $err[] = ['fila' => $fila, 'motivo' => "No existe el equipo «{$cod}» en PIM"]; continue; }
+        $parte = trim(implode(' / ', array_filter([trim((string) ($x['parte'] ?? '')), trim((string) ($x['subparte'] ?? ''))], fn($v) => $v !== '' && $v !== '-'))) ?: null;
+        $clave = sha1('imp|' . $act[$cod]['id'] . '|' . mb_strtolower((string) $parte) . '|' . mb_strtolower($prev));
+        $tid = $tar[$clave] ??= (int) (fila('SELECT id FROM pmp_tarea WHERE origen_clave = ?', [$clave])['id'] ?? 0);
+        if (!$tid) { $c['sin_referencia']++; if (count($err) < 100) $err[] = ['fila' => $fila, 'motivo' => "La tarea «{$prev}» de «{$cod}» no está cargada: importá antes el plan preventivo"]; continue; }
+        // la primera vez que llega el cronograma real de esa tarea y año, se quitan las marcas automáticas (las calculadas por la frecuencia)
+        if (!isset($limpias["$tid|$y"])) { $limpias["$tid|$y"] = true; if (!$simular) q('DELETE FROM pmp_semana WHERE tarea_id = ? AND anio = ? AND manual = 0', [$tid, $y]); }
+        if (fila('SELECT 1 FROM pmp_semana WHERE tarea_id = ? AND anio = ? AND semana = ? AND manual = 1', [$tid, $y, $w])) { $c['igual']++; continue; }
+        $c['nuevo']++; $anios[$y] = true;
+        if (!$simular) q('INSERT IGNORE INTO pmp_semana (tarea_id, anio, semana, manual) VALUES (?,?,?,1)', [$tid, $y, $w]);
+    }
+    $r = ['cuenta' => $c, 'errores' => $err, 'sin_equivalencia' => [], 'anios' => array_keys($anios)];
+    if (!$simular) asentar('pmp.importacion_semanas', ['cuenta' => $c]);
+    return $r;
+}
 function importar_tareas(array $filas, bool $simular): array {
     $c = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'error' => 0, 'sin_referencia' => 0]; $err = []; $sinFrec = []; $act = []; $marcadas = 0; $vistos = []; $sinF = 0;
     foreach ($filas as $x) {

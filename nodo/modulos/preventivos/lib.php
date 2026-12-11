@@ -220,4 +220,5 @@ function registrar_tareas(int $gen, array $l, array $u): array {
     if ($n) asentar('preventivo.tareas', ['cambios' => $n], (string) $gen);
     return orden_tareas($gen, $u) + ['cambios' => $n];
 }
-require_once __DIR__ . '/lib_pmp.php';   // 2.0.0: plan preventivo por semanas
+require_once __DIR__ . '/lib_pmp.php';
+require_once __DIR__ . '/lib_arbol.php';   // 2.4.0: árbol editable y criticidad (IRU) por rama   // 2.0.0: plan preventivo por semanas

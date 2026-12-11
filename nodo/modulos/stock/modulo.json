@@ -1,7 +1,7 @@
 {
   "id": "stock",
   "nombre": "Stock del pañol",
-  "version": "1.3.2",
+  "version": "1.5.0",
   "abi": 1,
   "nucleo": ">=1.6 <2.0",
   "estabilidad": "pruebas",
@@ -23,22 +23,36 @@
     ],
     "stock.editar": [
       "GM"
-    ]
+    ],
+    "stock.compras": [
+      "GM"
+    ],
+    "stock.solicitud": []
+  },
+  "concedibles": ["stock.solicitud"],
+  "sensibles": {
+    "datos.costos": ["valor", "valor12", "total12"]
   },
   "rutas": "rutas.php",
+  "hoja": "hoja.php",
   "ui": {
     "script": "ui.js",
     "orden": 25
   },
   "config_defecto": {
     "permitir_existencia_negativa": false,
+    "compras_nivel": 0.8,
+    "compras_tope": 3000000,
+    "compras_plan": 4500000,
+    "compras_inflacion": 0.022,
     "plazo_entrega_dias": 15,
     "nivel_servicio": 95,
     "ciclo_dias": 30,
     "ventana_meses": 3,
     "conteo_dias_a": 30,
     "conteo_dias_b": 90,
-    "conteo_dias_c": 180
+    "conteo_dias_c": 180,
+    "hoja_publica": true
   },
   "catalogos": {
     "stock_categoria": {

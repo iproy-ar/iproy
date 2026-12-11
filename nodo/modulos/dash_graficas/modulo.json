@@ -1,0 +1,22 @@
+{
+  "id": "dash_graficas",
+  "nombre": "Dash-gráficas",
+  "version": "1.0.0",
+  "abi": 1,
+  "nucleo": ">=1.8.1 <2.0",
+  "estabilidad": "pruebas",
+  "licencia": "AGPL-3.0-or-later",
+  "descripcion": "Tableros de gráficos estadísticos y de tendencia que arma cada persona (como Dash-gráficas del sistema anterior): agregar gráfico desde un catálogo de indicadores de las órdenes y del inventario (trabajos realizados, ingresadas vs finalizadas, backlog, días para cerrar, preventivos vs correctivos, certificación por categoría, abiertas por estado, prioridad y lugar), período de 6, 12 o 24 meses con el mes en curso marcado, tipo de gráfico, tamaño, ampliar, mover, CSV, imprimir, duplicar y compartir. Los datos salen del Servidor PIM (Task/$resumen). El auditor central, y solo él, puede elegir como origen de un gráfico a otro nodo de la colmena o comparar varios nodos en el mismo gráfico, y tiene la vista «Red de nodos» con los indicadores de todos los nodos vinculados; cada consulta a otro nodo queda en el diario firmado.",
+  "requiere": ["pim"],
+  "lib": "lib.php",
+  "rutas": "rutas.php",
+  "capacidades": {
+    "dash_graficas.ver": ["GM", "CI", "AC"],
+    "dash_graficas.compartir": ["GM"],
+    "dash_graficas.red": ["AC"]
+  },
+  "exclusivas": ["dash_graficas.red"],
+  "tareas": [{ "id": "red", "cada": 900, "archivo": "tareas/red.php" }],
+  "ui": { "script": "ui.js", "orden": 58 },
+  "config_defecto": { "cache_min": 10, "red_cache_min": 30 }
+}

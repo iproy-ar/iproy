@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  iProy-Control · iProy Portable «Colmena» · v1.8.0 · 09-12-2026 (núcleo modular + colmena con cola de salida + Servidor PIM alineado con IHE + listas, stock y recuperación sin Internet)
+#  iProy-Control · iProy Portable «Colmena» · v1.8.1 · 10-12-2026 (datos de otros nodos + núcleo modular + colmena con cola de salida + Servidor PIM alineado con IHE + listas, stock y recuperación sin Internet)
 #  Lanzador del nodo para Windows 10/11 x64. Compatible con Windows PowerShell 5.1.
 #  No requiere administrador. Uso (o doble clic en iProy-Control.bat):
 #    iProy-Control.bat init [-Nombre "Pañol Central"] [-Modo local|lan] [-Puerto 8080] [-PuertoDb 3407]   (sin -PuertoDb: el primero libre desde 3407)
@@ -10,6 +10,7 @@
 #    iProy-Control.bat red [estado] | red modo local|lan · precargar · nombre "PC Taller" · clave-auth [--borrar]   (panel: http://localhost:8080/_iproy/red.php)
 #    iProy-Control.bat nucleo estado|arranque|tick|tareas|diario|verificar · modulo activar|desactivar|config <id> · usuario alta <u> <rol> | lista
 #    iProy-Control.bat actualizar <paquete.zip> [forzar] | actualizar volver   (instala una versión nueva sobre lo instalado; datos intactos)
+#    iProy-Control.bat permisos [DOMINIO\usuario]   (como administrador: deja al usuario del nodo reemplazar el código; lo pide la pantalla con UAC)
 #    iProy-Control.bat colmena identidad|lista|vincular <url|ID>|aceptar <par> [rol]|revocar|ping|via|rpc <par> GET <ruta>|hub <url> [código]   (app: http://localhost:8080/app/)
 # =====================================================================
 param(
@@ -31,7 +32,7 @@ param(
 $script:NombreDado = $PSBoundParameters.ContainsKey('Nombre')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # en 5.1 la barra de progreso vuelve lentísimos Invoke-WebRequest y Expand-Archive
-$VER = '1.8.0'
+$VER = '1.8.1'
 $RAIZ = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RT = Join-Path $RAIZ 'runtime\win-x64'
 $FPDIR = Join-Path $RT 'frankenphp'
@@ -880,9 +881,18 @@ function CmdRespaldo([switch]$Silencioso) {
 # Respaldo de la base, detener, cambiar SOLO el código (incubadora\incubar.php actualizar del paquete; data, runtime y descargas quedan),
 # iniciar con el lanzador NUEVO (aplica las migraciones) y, si no arranca, volver solo al código anterior. Los argumentos van sin guiones:
 # PowerShell toma «--algo» como nombre de parámetro.
-function CmdActualizar([string]$a1, [string]$a2) {
+# 1.8.1: «actualizar pedido elevado <usuario>» = lo mismo, pero corriendo como administrador (la pantalla lo pidió con el aviso de Windows):
+# deja todo en data\logs\actualizacion.log y, al terminar, devuelve los permisos al usuario del nodo.
+function CmdActualizar([string]$a1, [string]$a2, [string]$a3) {
   CargarEnv
   New-Item -ItemType Directory -Force -Path "$DATA\actualizaciones", "$DATA\logs" | Out-Null
+  # 1.8.1: la carpeta de trabajo, AFUERA del producto. Si este proceso (o un php-cli hijo) la tiene dentro de app\, Windows no deja renombrar app.
+  Set-Location -LiteralPath (Split-Path -Parent $RAIZ)
+  $elevado = $a2 -match '^-*elevado$'
+  if ($elevado) { try { Start-Transcript -LiteralPath "$DATA\logs\actualizacion.log" -Append | Out-Null } catch { }; Log "actualización con permiso de administrador (pedida para $a3)" }
+  try { CmdActualizarPasos $a1 $a2 } finally { if ($elevado) { try { CmdPermisos $a3 } catch { Log "permisos: $_" }; try { Stop-Transcript | Out-Null } catch { } } }
+}
+function CmdActualizarPasos([string]$a1, [string]$a2) {
   $H = Join-Path $RAIZ 'tools\actualizar.php'; $LANZ = $PSCommandPath
   if (-not (Test-Path $H)) { Fallo 'falta tools\actualizar.php' }
   $accion = 'aplicar'
@@ -898,15 +908,21 @@ function CmdActualizar([string]$a1, [string]$a2) {
   }
   $paso = { param($p, $m) & $FP php-cli $H paso $RAIZ $p $m 2>$null | Out-Null }
   $terminar = { param($r, $m) & $FP php-cli $H terminar $RAIZ $r $m }
-  $iniciar = { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', """$LANZ""", 'start', '-NoAbrir' -WindowStyle Hidden -Wait -PassThru; return ($p.ExitCode -eq 0) }
+  # 1.8.1: -Wait esperaba también a los procesos hijos (servidor, worker), que no terminan nunca: se espera solo al lanzador, con tope
+  $iniciar = { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', """$LANZ""", 'start', '-NoAbrir' -WindowStyle Hidden -PassThru
+    $null = $p.Handle; if (-not $p.WaitForExit(300000)) { return $false }; return ($p.ExitCode -eq 0) }
   Log "actualización ($accion): respaldo de la base"; & $paso 'respaldo' 'Respaldo de la base'
   if (-not (Vivo 'mariadb')) { IniciarMariaDB }
   $t0 = (Get-Date).AddSeconds(-2); CmdRespaldo -Silencioso
-  if (-not (Get-ChildItem "$DATA\backups\*.sql.gz" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $t0 })) {
+  # 1.8.1: el respaldo tiene que existir Y tener contenido (un .gz de pocos bytes es un volcado vacío)
+  $rb = Get-ChildItem "$DATA\backups\*.sql.gz" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $rb -or $rb.Length -lt 1024) {
     & $terminar 'error' 'No se pudo hacer el respaldo de la base: no se tocó nada'; Fallo 'sin respaldo no se actualiza'
   }
+  Log "actualización: respaldo $($rb.Name) ($([math]::Round($rb.Length / 1KB)) KB)"
   Log 'actualización: deteniendo'; & $paso 'detener' 'Deteniendo el sistema'
   CmdStop
+  if (-not (LiberarCarpeta)) { Log 'actualización: todavía hay procesos usando la carpeta; se intenta igual (si falla, se copia archivo por archivo)' }
   & $paso 'codigo' 'Cambiando el código'
   $res = 'ok'
   if ($accion -eq 'volver') { & $FP php-cli $H volver $RAIZ; if ($LASTEXITCODE -eq 0) { $res = 'vuelto' } else { $res = 'error' } }
@@ -927,6 +943,38 @@ function CmdActualizar([string]$a1, [string]$a2) {
     & $terminar 'error' 'La versión nueva no arrancó: se volvió a la anterior (ver data\logs\actualizacion.log)'
   } else { & $terminar 'error' 'No arrancó' }
   Fallo 'actualización fallida'
+}
+
+# 1.8.1: después de «stop» no puede quedar ningún proceso del producto con archivos abiertos (FrankenPHP, worker, residentes, php-cli).
+# MariaDB ya se detuvo y su binario está en runtime\, que la actualización no toca. Este lanzador corre con powershell.exe, de System32.
+function LiberarCarpeta {
+  for ($i = 0; $i -lt 20; $i++) {
+    $quedan = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($RAIZ, [StringComparison]::OrdinalIgnoreCase) -and $_.ProcessName -notmatch '^(mariadbd?|mysqld)$' })
+    if (-not $quedan) { return $true }
+    if ($i -eq 4) { foreach ($q in $quedan) { Log "deteniendo $($q.ProcessName) (pid $($q.Id)), que seguía usando la carpeta"; Stop-Process -Id $q.Id -Force -ErrorAction SilentlyContinue } }
+    Start-Sleep -Milliseconds 500
+  }
+  return $false
+}
+# 1.8.1: como administrador (UAC desde Configuración › Actualizaciones › «Pedir permiso»): el usuario del nodo puede modificar todo el producto,
+# crear carpetas al lado (código anterior para «volver atrás») y los archivos del código dejan de ser de solo lectura.
+function CmdPermisos([string]$usr) {
+  $yo = [Security.Principal.WindowsIdentity]::GetCurrent()
+  if (-not ([Security.Principal.WindowsPrincipal]$yo).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Fallo 'permisos: hace falta correrlo como administrador (la pantalla lo pide con el aviso de Windows)' }
+  if (-not $usr) { $usr = "$env:USERDOMAIN\$env:USERNAME" }
+  $afuera = Split-Path -Parent $RAIZ
+  Log "permisos: $usr puede modificar $RAIZ"
+  & icacls.exe $RAIZ /grant "${usr}:(OI)(CI)M" /T /C /Q | Out-Null
+  Log "permisos: $usr puede crear carpetas en $afuera"
+  & icacls.exe $afuera /grant "${usr}:M" /C /Q | Out-Null
+  foreach ($v in Get-ChildItem -LiteralPath $afuera -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "$(Split-Path -Leaf $RAIZ).codigo-*" }) { & icacls.exe $v.FullName /grant "${usr}:(OI)(CI)M" /T /C /Q | Out-Null }
+  foreach ($d in 'app', 'modulos', 'modulos.disponibles', 'tools', 'incubadora', 'conf') {
+    $p = Join-Path $RAIZ $d
+    if (Test-Path $p) { Get-ChildItem -LiteralPath $p -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.IsReadOnly } | ForEach-Object { $_.IsReadOnly = $false } }
+  }
+  New-Item -ItemType Directory -Force -Path "$DATA\actualizaciones" | Out-Null
+  [IO.File]::WriteAllText("$DATA\actualizaciones\permiso.json", ('{"resultado":"ok","para":"permisos","usuario":' + (ConvertTo-Json $usr) + ',"ts":' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + '}'))   # sin BOM: lo lee PHP
+  Log "permisos: listo para $usr"
 }
 
 function CmdVerificar([switch]$SoloContar) {
@@ -1056,7 +1104,8 @@ switch ($Comando) {
   'importar-app' { CmdImportarApp }
   'importar-datos' { CmdImportarDatos }
   'respaldo' { CmdRespaldo }
-  'actualizar' { CmdActualizar $SoloBase $P2 }
+  'actualizar' { CmdActualizar $SoloBase $P2 $P3 }
+  'permisos' { CmdPermisos $SoloBase }
   'verificar' { CmdVerificar }
   'diagnostico' { CmdDiagnostico }
   'fhir-cliente' { CmdFhirCliente $SoloBase $P2 $P3 $P4 }

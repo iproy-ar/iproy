@@ -139,7 +139,7 @@ function tendencias(array $q = []): array {
     if ($desde > $hasta) [$desde, $hasta] = [$hasta, $desde];
     $meses = array_values(array_filter(meses_entre($desde, $hasta), fn($m) => in_array($m, $M, true)));
     $i0 = array_search($meses[0], $M, true); $prev = array_slice($M, max(0, $i0 - count($meses)), $i0 - max(0, $i0 - count($meses)));
-    $serie = ($q['serie'] ?? 'egr') === 'ing' ? 'ing' : 'egr'; $valor = ($q['metrica'] ?? 'cant') === 'valor';
+    $serie = ($q['serie'] ?? 'egr') === 'ing' ? 'ing' : 'egr'; $valor = ($q['metrica'] ?? 'cant') === 'valor' && \Nucleo\puede('datos.costos');   // 1.8.1: sin «datos.costos», solo cantidades
     $vista = ($q['vista'] ?? 'categoria') === 'insumo' ? 'insumo' : 'categoria';
     $med = fn(array $x, string $m) => ((array) $x[$serie])[$m] ?? 0.0;
     $mide = fn(array $x, string $m) => $valor ? $med($x, $m) * ($x['precio'] ?? 0) : $med($x, $m);
@@ -238,13 +238,18 @@ function sugerencia_prioridad(string $orden, string $activo): array {
     return $r;
 }
 
-function pedido(int $id): ?array {
+function pedido(int $id, bool $seg = false): ?array {
     $p = fila('SELECT p.*, v.nombre AS proveedor FROM stock_pedido p LEFT JOIN stock_proveedor v ON v.id = p.proveedor_id WHERE p.id = ?', [$id]);
     if ($p) {
         $p['lineas'] = filas('SELECT l.*, i.codigo, i.descripcion, i.unidad, i.precio, i.existencia FROM stock_pedido_linea l JOIN stock_insumo i ON i.id = l.insumo_id WHERE l.pedido_id = ? ORDER BY l.renglon', [$id]);
         $p['prioridad_texto'] = PRIORIDADES_PEDIDO[$p['prioridad']] ?? $p['prioridad'];
         $p['proveedor_email'] = $p['proveedor_id'] ? valor('SELECT email FROM stock_proveedor WHERE id = ?', [(int) $p['proveedor_id']]) : null;
         $p['enlace'] = enlace_pedido((string) $p['numero']);
+        // 1.4.0: clave de la hoja pública (QR), enlace a esa hoja y seguimiento paso a paso
+        if (empty($p['clave'])) { $p['clave'] = bin2hex(random_bytes(16)); q('UPDATE stock_pedido SET clave = ? WHERE id = ? AND clave IS NULL', [$p['clave'], $id]); $p['clave'] = (string) valor('SELECT clave FROM stock_pedido WHERE id = ?', [$id]); }
+        $p['hoja_publica'] = hoja_activa();
+        $p['hoja'] = enlace_hoja((string) $p['clave']);
+        if ($seg) $p['seguimiento'] = seguimiento_pedido($p);   // se lee del diario: solo al abrir un pedido, no en las listas
     }
     return $p;
 }
@@ -471,11 +476,97 @@ function graficos(array $q = []): array {
         ROUND(SUM(CASE WHEN m.tipo = 'egreso' THEN m.cantidad * COALESCE(m.precio, 0) ELSE 0 END), 2) AS egresos" . $base . ' GROUP BY mes ORDER BY mes', $A);
     [$w2, $a2] = filtros_rep($q);
     $stockCat = filas('SELECT i.categoria, ROUND(SUM(i.existencia * COALESCE(i.precio, 0)), 2) AS valor, COUNT(*) AS insumos FROM stock_insumo i WHERE i.activo = 1' . ($w2 ? ' AND ' . implode(' AND ', $w2) : '') . ' GROUP BY i.categoria ORDER BY valor DESC', $a2);
+    if (!\Nucleo\puede('datos.costos')) {   // 1.8.1: los importes del período y por mes son dinero aunque la clave no lo diga
+        foreach ($mes as &$x) { unset($x['ingresos'], $x['egresos']); } unset($x);
+        return ['desde' => $d, 'hasta' => $h, 'kpis' => ['ots' => $ots, 'insumo_top' => $topIns[0] ?? null, 'proveedor_top' => $topProv[0] ?? null],
+            'egresos_categoria' => $porCat, 'top_ot' => $topOt, 'por_mes' => $mes, 'top_proveedores' => $topProv, 'top_insumos' => $topIns, 'stock_categoria' => $stockCat, 'sin_costos' => true];
+    }
     return ['desde' => $d, 'hasta' => $h, 'kpis' => ['ingresos' => (float) $k, 'egresos' => (float) $e, 'ots' => $ots, 'insumo_top' => $topIns[0] ?? null, 'proveedor_top' => $topProv[0] ?? null],
         'egresos_categoria' => $porCat, 'top_ot' => $topOt, 'por_mes' => $mes, 'top_proveedores' => $topProv, 'top_insumos' => $topIns, 'stock_categoria' => $stockCat];
 }
 
 // ------------------------------------------------------------------ pedido por correo (HTML y planilla .xlsx, como «Reenviar HTML / XLSX» del sistema anterior)
+
+// ------------------------------------------------------------------ 1.4.0 · seguimiento, hoja pública (QR) y nota de pedido en Word
+
+/** ¿El QR abre la hoja pública? (Sistema › Módulos › stock › hoja_publica; sin ella el QR abre el pedido dentro de la aplicación, con usuario). */
+function hoja_activa(): bool { return (bool) (\Nucleo\cfg_modulo('stock')['hoja_publica'] ?? true); }
+/** Enlace a la hoja pública: dirección del nodo (Configuración › Correo) sin «/app» + /api/hoja/stock/<clave>. Sin dirección cargada lo arma la pantalla. */
+function enlace_hoja(string $clave): ?string {
+    $base = preg_replace('#/app/?$#', '', rtrim((string) (\Nucleo\correo_cfg()['url_app'] ?? ''), '/'));
+    return $base !== '' && hoja_activa() ? $base . '/api/hoja/stock/' . $clave : null;
+}
+/** Pasos del pedido, del diario firmado del nodo: pedido, envíos por correo, recepciones y anulación. */
+function seguimiento_pedido(array $p): array {
+    $o = [];
+    foreach (filas("SELECT ts, tipo, actor, detalle FROM nucleo_diario WHERE objeto = ? AND tipo IN ('stock.pedido', 'stock.pedido_enviado', 'stock.pedido_estado') ORDER BY id LIMIT 200", [(string) $p['numero']]) as $e) {
+        $d = (array) json_decode((string) $e['detalle'], true);
+        [$paso, $det] = match ($e['tipo']) {
+            'stock.pedido' => ['Solicitado', ((int) ($d['renglones'] ?? 0)) . ' renglón/es' . (!empty($d['orden']) ? ' · orden ' . $d['orden'] : '')],
+            'stock.pedido_enviado' => ['Enviado por correo', ((int) ($d['para'] ?? 0)) . ' destinatario/s' . (!empty($d['planilla']) ? ' · con planilla' : '')],
+            default => [(string) ($d['estado'] ?? 'Cambio de estado'), !empty($d['motivo']) ? (string) $d['motivo'] : (isset($d['renglones_recibidos']) ? ((int) $d['renglones_recibidos']) . ' renglón/es recibidos' . (!empty($d['ingreso']) ? ' · ingreso ' . $d['ingreso'] : '') : '')],
+        };
+        $o[] = ['fecha' => substr((string) $e['ts'], 0, 19), 'paso' => $paso, 'detalle' => $det, 'quien' => (string) $e['actor']];
+    }
+    if (!$o) $o[] = ['fecha' => (string) $p['creado'], 'paso' => 'Solicitado', 'detalle' => '', 'quien' => (string) ($p['creado_por'] ?? '')];
+    return $o;
+}
+function cant_txt($v): string { return rtrim(rtrim(number_format((float) $v, 3, ',', '.'), '0'), ','); }
+function fecha_txt(?string $f, bool $hora = false): string { $t = $f ? strtotime($f) : false; return $t ? date($hora ? 'd/m/Y H:i' : 'd/m/Y', $t) : ''; }
+/** Nota de pedido en Word (.docx del núcleo): membrete del nodo, datos, renglones (precios solo con «datos.costos»), seguimiento, QR y firmas. */
+function docx_pedido(int $id): array {
+    $p = pedido($id, true) ?? throw new Fallo(404, 'No existe el pedido');
+    $pr = \Nucleo\puede('datos.costos');
+    $dat = array_values(array_filter([['Estado', $p['estado']], ['Prioridad', $p['prioridad_texto'] . ' (banda ' . $p['letra'] . ')' . ($p['fundamento'] ? ' · sugerida por PIM: ' . $p['fundamento'] : '')],
+        ['Orden de trabajo', trim((string) ($p['orden_numero'] ?? '') . ($p['activo_nombre'] ? ' · ' . $p['activo_nombre'] : ''), ' ·')], ['Motivo', (string) $p['motivo']], ['Destino', (string) ($p['destino'] ?? '')],
+        ['Se necesita para', fecha_txt($p['necesario'] ?? null)], ['Proveedor sugerido', (string) ($p['proveedor'] ?? '')], ['Observaciones', (string) ($p['observaciones'] ?? '')],
+        ['Pidió', trim((string) ($p['creado_por'] ?? '') . ' · ' . fecha_txt($p['creado'], true), ' ·')]], fn($f) => $f[1] !== ''));
+    $total = 0.0; $fil = [];
+    foreach ($p['lineas'] as $l) {
+        $imp = $l['precio'] !== null ? (float) $l['precio'] * (float) $l['cantidad'] : null; $total += (float) $imp;
+        $f = [(string) $l['renglon'], (string) $l['codigo'], $l['descripcion'] . ($l['nota'] ? ' · ' . $l['nota'] : ''), cant_txt($l['cantidad']) . ' ' . $l['unidad']];
+        if ($pr) { $f[] = $l['precio'] !== null ? '$ ' . number_format((float) $l['precio'], 2, ',', '.') : ''; $f[] = $imp !== null ? '$ ' . number_format($imp, 2, ',', '.') : ''; }
+        $f[] = (float) $l['recibido'] > 0 ? cant_txt($l['recibido']) : ''; $fil[] = $f;
+    }
+    $b = [['tipo' => 'nota', 'numero' => '', 'iniciador' => (string) (\Nucleo\nodo()['nombre'] ?? ''), 'extracto' => 'Pedido de insumos ' . $p['numero'] . ' · ' . $p['prioridad_texto']],
+        ['tipo' => 'h2', 'texto' => 'Datos del pedido'], ['tipo' => 'tabla', 'filas' => $dat, 'anchos' => [28, 72]],
+        ['tipo' => 'h2', 'texto' => 'Renglones'],
+        ['tipo' => 'tabla', 'cab' => $pr ? ['#', 'Código', 'Descripción', 'Cantidad', 'Precio ref.', 'Importe', 'Recibido'] : ['#', 'Código', 'Descripción', 'Cantidad', 'Recibido'], 'filas' => $fil, 'anchos' => $pr ? [5, 15, 34, 13, 11, 12, 10] : [6, 18, 46, 16, 14]]];
+    if ($pr && $total > 0) $b[] = ['tipo' => 'p', 'texto' => 'Importe estimado del pedido (precios de referencia): $ ' . number_format($total, 2, ',', '.')];
+    $b[] = ['tipo' => 'h2', 'texto' => 'Seguimiento'];
+    $b[] = ['tipo' => 'tabla', 'cab' => ['Fecha', 'Paso', 'Detalle', 'Quién'], 'filas' => array_map(fn($e) => [fecha_txt($e['fecha'], true), $e['paso'], $e['detalle'], $e['quien']], $p['seguimiento']), 'anchos' => [20, 22, 40, 18]];
+    $qr = $p['hoja'] ?? $p['enlace'];
+    if ($qr) $b[] = ['tipo' => 'qr', 'texto' => $qr, 'pie' => 'Escaneá para ver el pedido y su estado'];
+    $b[] = ['tipo' => 'firmas', 'items' => ['Pidió', 'Autorizó', 'Recibió']];
+    asentar('stock.pedido_docx', [], $p['numero']);
+    return ['nombre' => \Nucleo\nombre_archivo('Nota_de_pedido_' . $p['numero'], 'docx'), 'tipo' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'base64' => base64_encode(\Nucleo\docx(['titulo' => 'Nota de pedido ' . $p['numero'], 'subtitulo' => 'Pedido de insumos al pañol · emitido el ' . date('d/m/Y H:i'), 'bloques' => $b]))];
+}
+/** Hoja pública del pedido (HTML completo, sin sesión): la abre el QR. Sin precios, sin correos y sin enlaces a la aplicación. null = no existe o está apagada. */
+function hoja_publica(string $clave): ?string {
+    if (!hoja_activa()) return null;
+    $id = valor('SELECT id FROM stock_pedido WHERE clave = ?', [$clave]); if (!$id) return null;
+    $p = pedido((int) $id, true); $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); $M = \Nucleo\membrete_datos();
+    $col = ['Solicitado' => '#1565c0', 'Recibido parcial' => '#b26a00', 'Recibido' => '#2e7d32', 'Anulado' => '#b3261e'][$p['estado']] ?? '#455a64';
+    $dat = ''; foreach ([['Prioridad', $p['prioridad_texto']], ['Orden de trabajo', trim((string) ($p['orden_numero'] ?? '') . ($p['activo_nombre'] ? ' · ' . $p['activo_nombre'] : ''), ' ·')], ['Motivo', $p['motivo']], ['Destino', $p['destino'] ?? ''],
+        ['Se necesita para', fecha_txt($p['necesario'] ?? null)], ['Proveedor', $p['proveedor'] ?? ''], ['Observaciones', $p['observaciones'] ?? ''], ['Pedido el', fecha_txt($p['creado'], true)]] as [$k, $v]) if ((string) $v !== '') $dat .= '<tr><th>' . $h($k) . '</th><td>' . $h($v) . '</td></tr>';
+    $ren = ''; foreach ($p['lineas'] as $l) $ren .= '<tr><td>' . (int) $l['renglon'] . '</td><td>' . $h($l['codigo']) . '</td><td>' . $h($l['descripcion']) . ($l['nota'] ? ' · ' . $h($l['nota']) : '') . '</td><td class="n">' . $h(cant_txt($l['cantidad']) . ' ' . $l['unidad'])
+        . '</td><td class="n">' . ((float) $l['recibido'] > 0 ? $h(cant_txt($l['recibido'])) : '—') . '</td></tr>';
+    $seg = ''; foreach ($p['seguimiento'] as $e) $seg .= '<li><b>' . $h($e['paso']) . '</b> <span>' . $h(fecha_txt($e['fecha'], true)) . '</span>' . ($e['detalle'] !== '' ? '<div>' . $h($e['detalle']) . '</div>' : '') . '</li>';
+    $logo = $M['logo'] !== '' ? '<img alt="" src="data:image/' . $M['logo_ext'] . ';base64,' . base64_encode($M['logo']) . '">' : '';
+    return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Pedido ' . $h($p['numero']) . '</title><style>'
+        . 'body{margin:0;background:#eef3f9;font:15px/1.45 system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#1c2733}.h{max-width:820px;margin:0 auto;padding:14px}.c{background:#fff;border:1px solid #d9e2ee;border-radius:14px;padding:18px;margin-bottom:12px}'
+        . '.m{display:flex;gap:14px;align-items:center;border-bottom:2px solid #1e3a5f;padding-bottom:12px;margin-bottom:14px}.m img{height:58px;max-width:160px;object-fit:contain}.m b{font-size:18px;color:#1e3a5f;display:block}.m small{color:#5f6b7a}'
+        . 'h1{font-size:20px;margin:0 0 6px}h2{font-size:15px;margin:0 0 8px;color:#1e3a5f}.e{display:inline-block;color:#fff;border-radius:99px;padding:3px 12px;font-weight:700;font-size:13px}'
+        . 'table{border-collapse:collapse;width:100%}th,td{padding:7px 9px;border-bottom:1px solid #e6edf5;text-align:left;vertical-align:top}th{color:#5f6b7a;font-weight:600;white-space:nowrap}.r th{background:#f3f6fa}.n{text-align:right;white-space:nowrap}'
+        . 'ul{list-style:none;margin:0;padding:0 0 0 14px;border-left:3px solid #c9d6e6}li{margin:0 0 10px;padding-left:10px}li span{color:#5f6b7a;font-size:13px}li div{color:#43536b;font-size:13px}.p{color:#7b8a9c;font-size:12px;text-align:center}'
+        . 'button{font:inherit;font-weight:700;background:#1565c0;color:#fff;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}@media print{body{background:#fff}.c{border:0;padding:0}.np{display:none}}@media(max-width:560px){.t{font-size:13px}}'
+        . '</style></head><body><div class="h"><div class="c"><div class="m">' . $logo . '<div><b>' . $h($M['institucion']) . '</b><small>' . $h($M['lema'] !== '' ? $M['lema'] : $M['nodo']) . '</small></div></div>'
+        . '<h1>Pedido de insumos ' . $h($p['numero']) . '</h1><span class="e" style="background:' . $col . '">' . $h($p['estado']) . '</span></div>'
+        . '<div class="c"><h2>Datos</h2><table>' . $dat . '</table></div><div class="c"><h2>Renglones</h2><table class="r t"><tr><th>#</th><th>Código</th><th>Descripción</th><th class="n">Pedido</th><th class="n">Recibido</th></tr>' . $ren . '</table></div>'
+        . '<div class="c"><h2>Seguimiento</h2><ul>' . $seg . '</ul></div><p class="np" style="text-align:center"><button type="button" id="imp">Imprimir o guardar en PDF</button></p>'
+        . '<p class="p">Hoja de solo lectura · ' . $h($M['nodo']) . ' · consultada el ' . date('d/m/Y H:i') . '</p></div><script nonce="%NONCE%">document.getElementById("imp").onclick=function(){window.print()}</script></body></html>';
+}
 
 /** Planilla .xlsx mínima (Office Open XML, una hoja, textos en línea) sin bibliotecas: la abren Excel, LibreOffice y Google Sheets. */
 function xlsx(array $filas, string $hoja = 'Pedido'): string {
@@ -508,8 +599,11 @@ function filas_pedido(array $p): array {
     $f = [['Pedido', $p['numero']], ['Estado', $p['estado']], ['Prioridad', $p['prioridad_texto'] . ' (banda ' . $p['letra'] . ')'],
         ['Fundamento de la prioridad', (string) ($p['fundamento'] ?? '')], ['Orden de trabajo', (string) ($p['orden_numero'] ?? '')], ['Equipo o instalación', (string) ($p['activo_nombre'] ?? '')],
         ['Motivo', (string) $p['motivo']], ['Destino', (string) ($p['destino'] ?? '')], ['Se necesita para', (string) ($p['necesario'] ?? '')], ['Proveedor sugerido', (string) ($p['proveedor'] ?? '')],
-        ['Observaciones', (string) ($p['observaciones'] ?? '')], [], ['Renglón', 'Código', 'Descripción', 'Cantidad', 'Unidad', 'Precio de referencia', 'Nota']];
-    foreach ($p['lineas'] as $l) $f[] = [(int) $l['renglon'], $l['codigo'], $l['descripcion'], (float) $l['cantidad'], $l['unidad'], $l['precio'] !== null ? (float) $l['precio'] : '', (string) ($l['nota'] ?? '')];
+        ['Observaciones', (string) ($p['observaciones'] ?? '')], []];
+    $pr = \Nucleo\puede('datos.costos');   // 1.8.1: sin «datos.costos» la planilla (y el correo con ella) va sin precios
+    $f[] = $pr ? ['Renglón', 'Código', 'Descripción', 'Cantidad', 'Unidad', 'Precio de referencia', 'Nota'] : ['Renglón', 'Código', 'Descripción', 'Cantidad', 'Unidad', 'Nota'];
+    foreach ($p['lineas'] as $l) $f[] = $pr ? [(int) $l['renglon'], $l['codigo'], $l['descripcion'], (float) $l['cantidad'], $l['unidad'], $l['precio'] !== null ? (float) $l['precio'] : '', (string) ($l['nota'] ?? '')]
+        : [(int) $l['renglon'], $l['codigo'], $l['descripcion'], (float) $l['cantidad'], $l['unidad'], (string) ($l['nota'] ?? '')];
     return $f;
 }
 /** Enlace que abre el pedido en la aplicación (lo lleva el código QR): dirección pública del nodo (Configuración › Correo) + #panol_insumos?pedido=… */
@@ -524,6 +618,7 @@ function planilla_pedido(int $id): array {
 /** Envía el pedido por correo (cuerpo HTML; planilla .xlsx adjunta si se pide) al proveedor o a las direcciones que se indiquen. */
 function enviar_pedido(int $id, array $d): array {
     $p = pedido($id) ?? throw new Fallo(404, 'No existe el pedido');
+    $p['enlace'] = $p['hoja'] ?? $p['enlace'];   // 1.4.0: con la hoja pública habilitada, el QR y el enlace del correo abren esa hoja (el proveedor no tiene usuario)
     $para = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) ($d['para'] ?? '') ?: (string) ($p['proveedor_email'] ?? ''))))));
     if (!$para) throw new Fallo(422, 'Escribí a qué correo enviarlo (el proveedor no tiene uno cargado)');
     if (count($para) > 5) throw new Fallo(422, 'Hasta 5 destinatarios');
@@ -538,7 +633,7 @@ function enviar_pedido(int $id, array $d): array {
         . '<div style="background:#fff;border:1px solid #dbe6f3;border-top:0;border-radius:0 0 12px 12px;padding:10px"><table style="border-collapse:collapse;font-size:14px">' . $cab . '</table>'
         . '<table style="border-collapse:collapse;width:100%;font-size:14px;margin-top:10px"><tr style="background:#f3f6fa"><th style="padding:6px 10px;text-align:left">Código</th><th style="padding:6px 10px;text-align:left">Descripción</th><th style="padding:6px 10px;text-align:right">Cantidad</th></tr>' . $ren . '</table></div>'
         . ($p['enlace'] ? '<div style="background:#fff;border:1px solid #dbe6f3;border-radius:12px;padding:12px;margin-top:10px;text-align:center;font-size:13px;color:#43536b"><img src="cid:qr-pedido" width="150" height="150" alt="Código QR del pedido" style="display:block;margin:0 auto 6px">'
-            . 'Escaneá el código o abrí <a href="' . $h($p['enlace']) . '">el pedido en iProy</a></div>' : '')
+            . 'Escaneá el código o abrí <a href="' . $h($p['enlace']) . '">el pedido y su estado</a></div>' : '')
         . '<p style="color:#7b8a9c;font-size:12px;text-align:center">' . $h($n) . ' · enviado el ' . date('d/m/Y H:i') . '</p></div></body></html>';
     $texto = "Pedido de insumos {$p['numero']}\n" . implode("\n", array_map(fn($l) => "- {$l['codigo']} {$l['descripcion']}: " . (float) $l['cantidad'] . " {$l['unidad']}", $p['lineas'])) . "\n";
     $adj = !empty($d['planilla']) ? [[$p['numero'] . '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsx(filas_pedido($p), $p['numero'])]] : [];

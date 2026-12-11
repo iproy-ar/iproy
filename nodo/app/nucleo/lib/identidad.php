@@ -43,13 +43,26 @@ function abrir(string $caja_b64): ?string {
     return $r === false ? null : $r;
 }
 
+// ---------------------------------------------------------------- OpenSSL robusto (1.8.1)
+/** Opciones de OpenSSL con la configuración mínima propia de iProy: PHP no depende del openssl.cnf del equipo
+ *  (el FrankenPHP estático de Linux lo busca en /etc/ssl y en Windows no suele existir; sin él, openssl_pkey_new falla). */
+function openssl_opc(array $o = []): array { return $o + ['config' => __DIR__ . '/openssl-iproy.cnf']; }
+/** Clave EC nueva (P-384 por defecto); si falla dice por qué, con el error de OpenSSL. */
+function clave_ec_nueva(string $curva = 'secp384r1'): \OpenSSLAsymmetricKey {
+    $o = ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => $curva, 'private_key_bits' => 384];   // en EC los bits no cuentan, pero algunos PHP 8.3 los exigen
+    $k = openssl_pkey_new(openssl_opc($o)) ?: openssl_pkey_new($o);
+    if ($k === false) { $e = []; while (($x = openssl_error_string()) !== false) $e[] = $x; throw new Fallo(500, 'No se pudo crear la clave ' . ($curva === 'secp384r1' ? 'ES384' : 'EC') . ' (openssl' . ($e ? ': ' . end($e) : '') . ')'); }
+    return $k;
+}
+function clave_pem(\OpenSSLAsymmetricKey $k): string {
+    if (!openssl_pkey_export($k, $pem, null, openssl_opc()) && !openssl_pkey_export($k, $pem)) throw new Fallo(500, 'No se pudo guardar la clave (openssl)');
+    return (string) $pem;
+}
+
 // ---------------------------------------------------------------- claves ES384 para aserciones SMART (PIM)
 function clave_es384(string $nombre): \OpenSSLAsymmetricKey {
     $f = dir_datos('claves') . "/$nombre.pem";
-    if (!is_file($f)) {
-        $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']) ?: throw new Fallo(500, 'No se pudo crear la clave ES384 (openssl)');
-        openssl_pkey_export($k, $pem); file_put_contents($f, $pem, LOCK_EX); @chmod($f, 0600);
-    }
+    if (!is_file($f)) { file_put_contents($f, clave_pem(clave_ec_nueva()), LOCK_EX); @chmod($f, 0600); }
     return openssl_pkey_get_private((string) file_get_contents($f)) ?: throw new Fallo(500, "Clave $nombre ilegible");
 }
 function jwk_publico(string $nombre, string $kid): array {

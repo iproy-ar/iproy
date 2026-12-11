@@ -1,0 +1,29 @@
+{
+  "tipo": "plugin",
+  "id": "servicios_generales",
+  "nombre": "Servicios generales",
+  "version": "1.0.0",
+  "autor": "Proyecto iProy",
+  "sitio": "https://github.com/iproy-ar/iproy",
+  "abi": 1,
+  "nucleo": ">=1.8.1 <2.0",
+  "estabilidad": "pruebas",
+  "licencia": "AGPL-3.0-or-later",
+  "descripcion": "Pedidos a Servicios Generales (traslados y suministros, movilidades y limpieza) con su bandeja de gestión. No es parte del núcleo de iProy (PIM: equipamiento e instalaciones hospitalarias): se suma como plugin.",
+  "requiere": [],
+  "tablas": "sg_",
+  "lib": "lib.php",
+  "rutas": "rutas.php",
+  "ui": { "script": "ui.js", "orden": 60, "grupo": { "id": "servgen", "nombre": "Servicios generales", "color": "#00838f" } },
+  "capacidades": {
+    "servicios_generales.pedir": ["GM", "EJ", "SO"],
+    "servicios_generales.gestionar": []
+  },
+  "concedibles": ["servicios_generales.gestionar"],
+  "config_defecto": {
+    "tipos": { "sum": true, "mov": true, "lim": true },
+    "categorias": ["Bidones de agua", "Bolsas de residuos", "Dispenser de bidón", "Traslados", "Varios"],
+    "destinos": ["Casa de Gobierno", "Centro Cívico", "Hospital de referencia", "Imprenta Oficial", "Proveedores (insumos)", "Otros (indicar en dato adicional)"],
+    "traslados": ["Bulto", "1 agente", "2 agentes", "3 agentes", "4 agentes"]
+  }
+}

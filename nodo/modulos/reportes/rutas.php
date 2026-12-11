@@ -35,6 +35,9 @@ return [
         \Nucleo\cfg_modulo('reportes', $cf); \Nucleo\asentar('reporte.contrato', array_intersect_key($cf, array_flip(['fecha_contrato', 'contrato_entrante', 'contrato_saliente'])));
         return ['contrato' => array_intersect_key($cf, array_flip(['fecha_contrato', 'contrato_entrante', 'contrato_saliente', 'areas_criticas']))];
     }],
+    // 1.7.0 · Informes: tarjetero con el informe quincenal y el trimestral (solo quien tenga «reportes.informes»: el administrador o a quien él se lo conceda)
+    ['GET', '/informes/periodos', 'reportes.informes', fn(array $c) => \Modulos\Reportes\periodos_informe()],
+    ['GET', '/informes/datos', 'reportes.informes', fn(array $c) => \Modulos\Reportes\informe_periodico($c['query'], $c['cfg'])],
     ['GET', '/tareas', 'reportes.empresa', fn(array $c) => ['tareas' => \Modulos\Reportes\tareas_ot($c['usuario'])]],
     ['GET', '/servicios', 'reportes.empresa', fn(array $c) => ['servicios' => \Modulos\Reportes\servicios_ot($c['usuario'])]],
     ['POST', '/reconstruir', 'reportes.reconstruir', function (array $c) { $r = reconstruir(); asentar('reporte.reconstruido', $r); return $r; }],

@@ -104,6 +104,7 @@ function lista_csv(mixed $v): array { return array_values(array_unique(array_fil
 /** Perfil del usuario (módulo widgets, si está cargado). */
 function perfil_de(array $u): ?string {
     static $c = [];
+    if (array_key_exists('_perfil', $u)) return $u['_perfil'] === '' ? null : (string) $u['_perfil'];   // 1.8.1: «Ver como» por perfil
     $k = (string) ($u['usuario'] ?? ''); if ($k === '') return null;
     if (!array_key_exists($k, $c)) { $c[$k] = null; if (\Nucleo\modulo('widgets')) { \Nucleo\incluir('widgets'); $c[$k] = \Modulos\Widgets\perfil_de($k); } }
     return $c[$k];
@@ -406,6 +407,8 @@ function curvas(int $panel, array $g, ?array $u, array $cfg): array {
 // ------------------------------------------------------------------------------------------------ eventos de equipos
 function eventos(int $panel, array $g, ?array $u): array {
     $p = panel_visible($panel, $u); $cods = activos_vista(vista_dec($p));
+    // 2.1.0 · un panel de tarjetas o de energía sin equipos declarados muestra los eventos de los equipos de sus señales (antes: los de todos)
+    if (!$cods && ($p['tipo'] ?? 'tarjetas') !== 'eventos') $cods = array_values(array_filter(array_column(filas('SELECT DISTINCT p.activo FROM pan_item i JOIN pan_punto p ON p.activo_id = i.activo_id AND p.punto = i.punto WHERE i.panel_id = ?', [$panel]), 'activo')));
     [$d0, $d1] = rango($g, 720);
     $w = 'ts BETWEEN ? AND ?'; $a = [$d0, $d1];
     if ($cods) { $w .= ' AND activo IN (' . implode(',', array_fill(0, count($cods), '?')) . ')'; array_push($a, ...$cods); }
@@ -504,3 +507,70 @@ function opciones(): array {
     return ['roles' => ['AD' => 'Administrador'] + ROLES, 'perfiles' => $perf, 'tipos' => TIPOS, 'plantillas' => PLANTILLAS,
         'organizaciones' => array_column(filas("SELECT DISTINCT organizacion FROM nucleo_usuario WHERE organizacion IS NOT NULL AND organizacion <> '' ORDER BY organizacion"), 'organizacion')];
 }
+
+// ------------------------------------------------------------------------------------------------ permisos por perfil (2.2.0)
+// La matriz de Configuración › Paneles IoT: una fila por perfil (+ empresa o área del usuario) y una columna por área de paneles.
+// Es otra forma de escribir las mismas reglas de cada área: una celda marcada = la regla {perfil[, organizacion]} en esa área.
+// Las reglas por rol o por usuario no entran en la matriz y se conservan. Un área sin reglas la ven todos; para que un área quede
+// «solo para los marcados» sin nadie marcado se guarda la regla {rol: AD} (el administrador ve todo igual).
+function regla_de_matriz(array $r): bool { return trim((string) ($r['perfil'] ?? '')) !== '' && trim((string) ($r['rol'] ?? '')) === '' && trim((string) ($r['usuario'] ?? '')) === ''; }
+function regla_cierre(array $r): bool { return ($r['rol'] ?? '') === 'AD' && count(array_filter($r, fn($v) => trim((string) $v) !== '')) === 1; }
+function clave_fila(string $perfil, string $org): string { return mb_strtolower($perfil) . '|' . mb_strtolower($org); }
+function permisos_matriz(): array {
+    $areas = []; $filas = [];
+    foreach (areas_idx(true) as $a) {
+        $rs = reglas($a['reglas']); $otras = 0;
+        foreach ($rs as $r) {
+            if (regla_cierre($r)) continue;
+            if (!regla_de_matriz($r)) { $otras++; continue; }
+            $pf = trim((string) $r['perfil']); $og = trim((string) ($r['organizacion'] ?? '')); $k = clave_fila($pf, $og);
+            $filas[$k] ??= ['perfil' => $pf, 'organizacion' => $og, 'areas' => []];
+            if (!in_array((int) $a['id'], $filas[$k]['areas'], true)) $filas[$k]['areas'][] = (int) $a['id'];
+        }
+        $areas[] = ['id' => (int) $a['id'], 'clave' => $a['clave'], 'nombre' => $a['nombre'], 'color' => $a['color'], 'icono' => $a['icono'], 'activo' => (bool) $a['activo'], 'abierta' => !$rs, 'otras' => $otras];
+    }
+    $perf = []; $us = [];
+    if (\Nucleo\modulo('widgets')) {
+        foreach (filas('SELECT id, nombre, activo, widgets FROM wid_perfil ORDER BY nombre') as $p)
+            $perf[] = ['id' => $p['id'], 'nombre' => $p['nombre'], 'activo' => (bool) $p['activo'], 'tiene_paneles' => in_array('paneles', json_decode((string) $p['widgets'], true) ?: [], true)];
+        foreach (filas("SELECT x.perfil, COALESCE(u.organizacion, '') org, COUNT(*) n FROM wid_usuario x JOIN nucleo_usuario u ON u.usuario = x.usuario WHERE u.activo = 1 AND u.rol <> 'AD' GROUP BY x.perfil, org") as $r)
+            $us[] = ['perfil' => $r['perfil'], 'organizacion' => (string) $r['org'], 'n' => (int) $r['n']];
+    }
+    usort($filas, fn($x, $y) => [mb_strtolower($x['perfil']), mb_strtolower($x['organizacion'])] <=> [mb_strtolower($y['perfil']), mb_strtolower($y['organizacion'])]);
+    return ['areas' => $areas, 'filas' => array_values($filas), 'perfiles' => $perf, 'usuarios' => $us, 'con_perfiles' => (bool) \Nucleo\modulo('widgets')];
+}
+function permisos_guardar(array $c, array $u): array {
+    $idx = areas_idx(true);
+    $perfiles = \Nucleo\modulo('widgets') ? array_column(filas('SELECT id FROM wid_perfil'), 'id') : [];
+    $por = [];   // área => [clave de fila => regla]
+    $vistas = [];
+    foreach ((array) ($c['filas'] ?? []) as $f) {
+        if (!is_array($f)) throw new Fallo(422, 'Cada fila es {perfil, organizacion, areas}');
+        $pf = trim((string) ($f['perfil'] ?? '')); $og = trim((string) ($f['organizacion'] ?? ''));
+        if ($pf === '' || !in_array($pf, $perfiles, true)) throw new Fallo(422, "Perfil desconocido: «{$pf}»");
+        if (mb_strlen($og) > 80) throw new Fallo(422, 'Empresa o área: hasta 80 caracteres');
+        $k = clave_fila($pf, $og); if (isset($vistas[$k])) throw new Fallo(422, "La fila «{$pf}" . ($og !== '' ? " · {$og}" : '') . '» está repetida'); $vistas[$k] = 1;
+        foreach ((array) ($f['areas'] ?? []) as $id) {
+            $id = (int) $id; if (!isset($idx[$id])) throw new Fallo(422, "No existe el área {$id}");
+            $por[$id][$k] = array_filter(['perfil' => $pf, 'organizacion' => $og], fn($v) => $v !== '');
+        }
+    }
+    if (count($vistas) > 100) throw new Fallo(422, 'Hasta 100 filas');
+    $abiertas = array_map('intval', (array) ($c['abiertas'] ?? []));
+    $cambiadas = 0;
+    foreach ($idx as $id => $a) {
+        $ant = reglas($a['reglas']);
+        $otras = array_values(array_filter($ant, fn($r) => !regla_de_matriz($r) && !regla_cierre($r)));
+        $nuevas = in_array($id, $abiertas, true) ? $otras : [...$otras, ...array_values($por[$id] ?? [])];
+        if (!$nuevas && !in_array($id, $abiertas, true)) $nuevas = [['rol' => 'AD']];
+        if (count($nuevas) > 100) throw new Fallo(422, "El área «{$a['nombre']}» quedaría con más de 100 reglas");
+        if (json_encode($nuevas) === json_encode($ant)) continue;
+        q('UPDATE pan_area SET reglas = ?, modificado = NOW(), modificado_por = ? WHERE id = ?', [$nuevas ? json_encode($nuevas, JSON_UNESCAPED_UNICODE) : null, (string) ($u['usuario'] ?? '?'), $id]);
+        asentar('panel.area.permisos', ['clave' => $a['clave'], 'antes' => $ant, 'despues' => $nuevas], (string) $id);
+        $cambiadas++;
+    }
+    areas_idx(true);
+    return ['cambiadas' => $cambiadas] + permisos_matriz();
+}
+
+require_once __DIR__ . '/analisis.php';

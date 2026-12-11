@@ -45,7 +45,16 @@ function hay_vista(PDO $f, string $v): bool {
     return (bool) $q->fetchColumn();
 }
 
-/** Alta o actualización de un registro importado. Devuelve 'nuevo' | 'cambio' | 'igual' | 'propio'. */
+/** 1.8.1: campos que una carga puede completar en un registro ya adoptado por el nodo, solo si el nodo los tiene vacíos. Nunca estados ni fechas. */
+const COMPLETAR_ADOPTADOS = ['pim_orden' => ['solicitante', 'descripcion']];
+function completar_vacios(string $tabla, array $r, array $campos): array {
+    $out = [];
+    foreach (COMPLETAR_ADOPTADOS[$tabla] ?? [] as $k)
+        if (array_key_exists($k, $campos) && $campos[$k] !== null && $campos[$k] !== '' && array_key_exists($k, $r) && ($r[$k] === null || $r[$k] === '')) $out[$k] = $campos[$k];
+    return $out;
+}
+
+/** Alta o actualización de un registro importado. Devuelve 'nuevo' | 'cambio' | 'igual' | 'propio' | 'completado'. */
 function reflejar(string $tabla, string $recurso, string $id, array $campos, callable $fhir): string {
     $huella = sha1(json_encode($campos, JSON_UNESCAPED_UNICODE));
     $r = fila($tabla, $id, true);
@@ -54,7 +63,13 @@ function reflejar(string $tabla, string $recurso, string $id, array $campos, cal
         guardar_version($recurso, $id, 1, 'create', CLIENTE_IMPORTADOR, $fhir(fila($tabla, $id)), 'Importado de iProy');
         return 'nuevo';
     }
-    if ($r['origen'] !== 'legado') return 'propio';
+    if ($r['origen'] !== 'legado') {   // 1.8.1: lo adoptado no se pisa, pero se completan los campos que el nodo tiene vacíos (solicitante, detalle)
+        $vac = completar_vacios($tabla, $r, $campos); if (!$vac) return 'propio';
+        aplicar_cambios($tabla, $id, $vac);
+        $res = $fhir(fila($tabla, $id));
+        guardar_version($recurso, $id, (int) $res['meta']['versionId'], 'update', CLIENTE_IMPORTADOR, $res, 'Completado desde la carga (solo campos vacíos: ' . implode(', ', array_keys($vac)) . ')');
+        return 'completado';
+    }
     if ($r['origen_huella'] === $huella) return 'igual';
     aplicar_cambios($tabla, $id, $campos + ['origen_huella' => $huella]);
     $res = $fhir(fila($tabla, $id));
@@ -73,8 +88,10 @@ function importar(): array {
     $f = pdo_fhir();
     $p = pdo();
     $cuenta = [];
-    $sumar = function (string $k, string $r) use (&$cuenta) { $cuenta[$k] ??= ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0]; $cuenta[$k][$r]++; };
+    $sumar = function (string $k, string $r) use (&$cuenta) { $cuenta[$k] ??= ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'completado' => 0]; $cuenta[$k][$r] = ($cuenta[$k][$r] ?? 0) + 1; };
     $avisos = [];
+    // 1.8.1: el puente viejo lee las bases legado_*; en un nodo cargado por Intercambio o Migración están vacías y la falta de vistas no es un problema
+    $sinLegado = (int) $f->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema LIKE 'legado\\_%'")->fetchColumn() === 0;
     $lote = function (callable $fn) use ($p) { $p->beginTransaction(); try { $fn(); $p->commit(); } catch (\Throwable $e) { if ($p->inTransaction()) $p->rollBack(); throw $e; } };
 
     // ---- Organization: organismo + empresas/áreas responsables de las órdenes
@@ -95,7 +112,7 @@ function importar(): array {
                      'parte_de' => $int ? org_organismo_id() : null, 'activo' => 1], 'IproyPim\org_fhir'));
             }
         });
-    } else $avisos[] = 'falta la vista iproy_fhir.v_ordenes (¿se importaron los datos de Requerimientos?)';
+    } elseif (!$sinLegado) $avisos[] = 'falta la vista iproy_fhir.v_ordenes (¿se importaron los datos de Requerimientos?)';
 
     // ---- Location: catálogo de servicios de mantenimiento
     $servicios = []; $porNombre = [];
@@ -113,7 +130,7 @@ function importar(): array {
             foreach ($servicios as $s) $sumar('Location', reflejar('pim_local', 'Location', $s['id'],
                 ['codigo' => $s['codigo'], 'nombre' => $s['nombre'], 'tipo_fisico' => 'area', 'parte_de' => null, 'estado' => $s['activo'] ? 'active' : 'inactive'], 'IproyPim\loc_fhir'));
         });
-    } else $avisos[] = 'falta la vista iproy_fhir.v_servicios';
+    } elseif (!$sinLegado) $avisos[] = 'falta la vista iproy_fhir.v_servicios';
     $mapa = mapa_servicios_sire();
     $loc_de = function (?string $nombre, bool $deSire) use ($servicios, $porNombre, $mapa): ?string {
         $n = trim((string) $nombre); if ($n === '') return null;
@@ -149,7 +166,7 @@ function importar(): array {
                     'fabricante' => $s(6), 'modelo' => $s(7), 'serie' => $s(8), 'estado' => $baja ? 'inactive' : 'active'], 'IproyPim\dev_fhir'));
             }
         });
-    } else $avisos[] = 'falta la vista iproy_fhir.v_equipos (inventario SIRE)';
+    } elseif (!$sinLegado) $avisos[] = 'falta la vista iproy_fhir.v_equipos (inventario SIRE)';
 
     // ---- Task: órdenes de trabajo de iProy (Req_IPROY), en solo lectura
     if (hay_vista($f, 'v_ordenes')) {
@@ -182,7 +199,7 @@ function importar(): array {
         if ($buf) $volcar();
     }
 
-    $res = ['ok' => true, 'segundos' => round(microtime(true) - $t0, 2), 'recursos' => $cuenta, 'avisos' => $avisos, 'ts' => date('c')];
+    $res = ['ok' => true, 'segundos' => round(microtime(true) - $t0, 2), 'recursos' => $cuenta, 'avisos' => $avisos, 'info' => $sinLegado ? ['sin bases legado_*: los datos llegan por Intercambio o Migración (este puente no tiene nada que leer)'] : [], 'ts' => date('c')];
     $p->prepare('INSERT INTO pim_importacion (resumen) VALUES (?)')->execute([json_encode($res, JSON_UNESCAPED_UNICODE)]);
     $p->exec('DELETE FROM pim_importacion WHERE ts < NOW() - INTERVAL 30 DAY');
     return $res;

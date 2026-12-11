@@ -69,6 +69,8 @@ ver "insumo repetido: rechazado" "$(A POST m/stock/insumos "{\"categoria\":\"ELE
 ver "subcategoría de otra categoría: rechazada" "$(A POST m/stock/insumos '{"categoria":"ELE","subcategoria":"PLO-CAN","descripcion":"X"}')" 'no corresponde'
 I2=$(A POST m/stock/insumos "{\"categoria\":\"BUL\",\"subcategoria\":\"BUL-TOR\",\"descripcion\":\"Tornillo EJ $S\",\"unidad\":\"u\"}" | js "d['insumo']['id']")
 PROV=$(A POST m/stock/proveedores "{\"nombre\":\"Proveedor EJ $S\",\"especialidad\":\"ELE\"}" | js "d['proveedor']['id']")
+# 1.8.1: los precios son datos sensibles; el Ejecutor de esta prueba hace de pañolero y recibe «datos.costos» como permiso propio
+A PUT "usuarios/$UU" '{"cap_extra":["datos.costos"]}' >/dev/null
 R=$(U POST m/stock/movimientos "{\"tipo\":\"ingreso\",\"origen\":\"COMPRA\",\"proveedor\":$PROV,\"comprobante\":\"R EJ-$S\",\"lineas\":[{\"insumo\":$I1,\"cantidad\":\"20\",\"precio\":\"400\"},{\"insumo\":$I2,\"cantidad\":500}]}")
 ver "ingreso de dos renglones (Ejecutor)" "$R" '"clave":"ING-'
 ver "saldo después del ingreso" "$R" '"saldo":100.0'

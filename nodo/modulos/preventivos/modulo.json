@@ -1,7 +1,7 @@
 {
   "id": "preventivos",
   "nombre": "Mantenimiento preventivo",
-  "version": "2.2.0",
+  "version": "2.5.1",
   "abi": 1,
   "nucleo": ">=1.0 <2.0",
   "estabilidad": "estable",

@@ -278,3 +278,112 @@
     }
   } });
 })();
+
+// ====================================================================== 1.3.0 · Avisos del inicio y diseño del Resumen por perfil
+// Como la zona «Avisos» y el botón «Diseñar» del Dashboard del sistema anterior. Los avisos van primero en el Resumen: cada persona ve
+// los que le tocan y los marca «Entendido»; quien tiene «widgets.avisos» publica y atiende la bandeja; quien tiene «widgets.alertar» envía alertas.
+(() => {
+  const { h, api, puede, panel, aviso, icono, cerrar } = Nucleo;
+  const fch = (s) => { const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/.exec(String(s || '')); return m ? `${m[3]}/${m[2]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}` : ''; };
+  const DEST = { todos: 'Todos', perfil: 'Un perfil', rol: 'Un rol', usuario: 'Un usuario' }, EST = { pendiente: 'Pendiente', atendida: 'Publicada', descartada: 'Descartada' };
+  const css = () => { if (document.getElementById('av-css')) return; const st = document.createElement('style'); st.id = 'av-css';
+    st.textContent = '.av-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.av-cab b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#52647b}.av-chip{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:#e3f0fd;color:#0d47a1}.av-sp{flex:1}'
+      + '.av-lista{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.av-c{border:1.5px solid #9cc4ee;background:#f3f8fe;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}'
+      + '.av-c.imp{border-color:#f0a35a;background:#fff6ea}.av-c.leido{border-color:var(--borde);background:#f8fafc}.av-c h4{margin:0;font-size:14.5px;display:flex;gap:7px;align-items:baseline;overflow-wrap:anywhere}.av-c p{margin:0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}'
+      + '.av-et{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:1px 7px;border-radius:999px;border:1px solid #e6853a;color:#bf360c;background:#fff;white-space:nowrap}.av-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:#64748b}'
+      + '.av-item{border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.av-item p{margin:4px 0;font-size:13px;white-space:pre-wrap}.av-h{margin:16px 0 4px;font-size:13px;color:#33475b}.b.conf{background:#c62828;border-color:#c62828;color:#fff}'
+      + '.dis-l label{display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid #eef2f7;font-size:13.5px}.dis-l small{color:#64748b}';
+    document.head.appendChild(st); };
+  // botón que pide un segundo toque (sin cuadros del navegador)
+  const dosToques = (b, fn) => { let t = null; const txt = b.innerHTML; b.onclick = async () => { if (!t) { b.classList.add('conf'); b.textContent = 'Tocá de nuevo para confirmar'; t = setTimeout(() => { t = null; b.classList.remove('conf'); b.innerHTML = txt; }, 4000); return; } clearTimeout(t); t = null; b.disabled = true; await fn(); }; };
+
+  function formAviso(f, listas, alGuardar) {
+    const al = f.modo === 'alerta';
+    const p = panel(al ? 'Alerta para quien administra los avisos' : f.id ? 'Editar aviso' : f.origen ? 'Publicar la alerta como aviso' : 'Nuevo aviso', `${al ? '<p class="mini">Le llega solo a quien administra los avisos. Esa persona decide si la publica para los demás.</p>' : ''}
+      <div class="fcampo"><label for="avTit">Título</label><input id="avTit" maxlength="140" value="${h(f.titulo || '')}"></div>
+      <div class="fcampo"><label for="avTxt">Texto</label><textarea id="avTxt" maxlength="1500" rows="5">${h(f.texto || '')}</textarea></div>
+      ${al ? '' : `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+        <div class="fcampo"><label for="avNiv">Nivel</label><select id="avNiv"><option value="info">Informativo</option><option value="importante" ${f.nivel === 'importante' ? 'selected' : ''}>Importante</option></select></div>
+        <div class="fcampo"><label for="avDt">Para</label><select id="avDt">${Object.keys(DEST).map((k) => `<option value="${k}" ${f.dest_tipo === k ? 'selected' : ''}>${DEST[k]}</option>`).join('')}</select></div>
+        <div class="fcampo" id="avDvC"><label for="avDv">¿Cuál?</label><select id="avDv"></select></div>
+        <div class="fcampo"><label for="avHas">Vence (opcional)</label><input id="avHas" type="date" value="${h(f.hasta || '')}"></div></div>`}
+      <div class="acciones"><button class="b" id="avOk">${al ? 'Enviar' : f.id ? 'Guardar cambios' : 'Publicar'}</button><button class="b sec" id="avNo">Cancelar</button></div><div id="avMsg"></div>`);
+    const g = (s) => p.querySelector(s);
+    const cual = () => { if (al) return; const t = g('#avDt').value, c = g('#avDvC'); c.hidden = t === 'todos';
+      const op = t === 'perfil' ? listas.perfiles.map((x) => [x.id, x.nombre]) : t === 'rol' ? listas.roles.map((x) => [x, x]) : t === 'usuario' ? listas.usuarios.map((x) => [x.usuario, `${x.nombre} (${x.usuario})`]) : [];
+      g('#avDv').innerHTML = '<option value="">Elegir…</option>' + op.map(([v, n]) => `<option value="${h(v)}" ${String(f.dest_valor) === String(v) ? 'selected' : ''}>${h(n)}</option>`).join(''); };
+    if (!al) { g('#avDt').onchange = cual; cual(); }
+    g('#avNo').onclick = cerrar;
+    g('#avOk').onclick = async () => {
+      const d = { titulo: g('#avTit').value.trim(), texto: g('#avTxt').value.trim() };
+      if (!d.titulo || !d.texto) return aviso(g('#avMsg'), 'mal', 'Faltan el título o el texto.');
+      if (!al) { Object.assign(d, { nivel: g('#avNiv').value, dest_tipo: g('#avDt').value, dest_valor: g('#avDv').value, hasta: g('#avHas').value }); if (f.origen) d.origen = f.origen;
+        if (d.dest_tipo !== 'todos' && !d.dest_valor) return aviso(g('#avMsg'), 'mal', 'Elegí a quién va.'); }
+      g('#avOk').disabled = true;
+      try { await api(al ? 'POST' : f.id ? 'PUT' : 'POST', al ? 'm/widgets/avisos/alerta' : f.id ? `m/widgets/avisos/${f.id}` : 'm/widgets/avisos', d); cerrar(); alGuardar(al ? 'Alerta enviada.' : f.id ? 'Aviso guardado.' : 'Aviso publicado.'); }
+      catch (e) { g('#avOk').disabled = false; aviso(g('#avMsg'), 'mal', e.message); }
+    };
+  }
+  async function bandeja(alCambiar) {
+    let B; try { B = await api('GET', 'm/widgets/avisos/bandeja'); } catch (e) { const p0 = panel('Bandeja de avisos', ''); return aviso(p0.querySelector('#pCuerpo') || p0, 'mal', e.message); }
+    const dest = (a) => a.dest_tipo === 'todos' ? 'Todos' : `${DEST[a.dest_tipo].replace(/^Un /, '')}: ${a.dest_valor}`;
+    const p = panel('Bandeja de avisos', `<h3 class="av-h" style="margin-top:0">Alertas recibidas (${B.pendientes.length})</h3>
+      ${B.pendientes.length ? B.pendientes.map((a) => `<div class="av-item"><b>${h(a.titulo)}</b><p>${h(a.texto)}</p><div class="av-meta">${h(a.autor_nombre)} · ${fch(a.desde)}</div>
+        <div class="acciones"><button class="b" data-pub="${a.id}">Publicar…</button><button class="b sec" data-des="${a.id}">Descartar</button></div></div>`).join('') : '<p class="mini">No hay alertas pendientes.</p>'}
+      <h3 class="av-h">Avisos publicados (${B.publicados.length})</h3>
+      ${B.publicados.length ? B.publicados.map((a) => `<div class="av-item"><b>${h(a.titulo)}</b> ${a.nivel === 'importante' ? '<span class="av-et">Importante</span>' : ''} ${a.vencido ? '<span class="av-et">Vencido</span>' : ''}
+        <div class="av-meta">Para ${h(dest(a))} · ${fch(a.desde)}${a.hasta ? ` · vence ${fch(a.hasta)}` : ''} · ${a.lecturas} ${a.lecturas === 1 ? 'lectura' : 'lecturas'}</div>
+        <div class="acciones"><button class="b sec" data-ed="${a.id}">Editar</button><button class="b sec" data-ret="${a.id}">Retirar</button></div></div>`).join('') : '<p class="mini">Todavía no hay avisos publicados.</p>'}
+      <p class="mini" style="margin-top:14px">Quién puede publicar avisos (widgets.avisos) y quién puede enviar alertas (widgets.alertar) se concede en Usuarios, por perfil o por persona.</p><div id="avBM"></div>`);
+    const otra = (m) => { alCambiar(m); bandeja(alCambiar); };
+    p.querySelectorAll('[data-pub]').forEach((b) => b.onclick = () => { const a = B.pendientes.find((x) => x.id === +b.dataset.pub); formAviso({ titulo: a.titulo, texto: a.texto, origen: a.id, dest_tipo: 'todos' }, B.listas, otra); });
+    p.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => formAviso({ ...B.publicados.find((x) => x.id === +b.dataset.ed) }, B.listas, otra));
+    const hacer = (ruta, msg) => async () => { try { await api('POST', ruta); otra(msg); } catch (e) { aviso(p.querySelector('#avBM'), 'mal', e.message); } };
+    p.querySelectorAll('[data-des]').forEach((b) => dosToques(b, hacer(`m/widgets/avisos/${b.dataset.des}/descartar`, 'Alerta descartada.')));
+    p.querySelectorAll('[data-ret]').forEach((b) => dosToques(b, hacer(`m/widgets/avisos/${b.dataset.ret}/retirar`, 'Aviso retirado.')));
+  }
+
+  Nucleo.tablero(async function zona(el, msg) {
+    if (!puede('widgets.usar')) { el.remove(); return; }
+    let D; try { D = await api('GET', 'm/widgets/avisos'); } catch (e) { el.remove(); return; }
+    if (!D.avisos.length && !D.admin && !D.puede_alertar) { el.remove(); return; }
+    css(); const antes = el.dataset.antes === '1';
+    const orden = D.avisos.slice().sort((a, b) => (a.leido - b.leido) || ((b.nivel === 'importante') - (a.nivel === 'importante')) || (a.desde < b.desde ? 1 : -1));
+    const nuevos = orden.filter((a) => !a.leido), viejos = orden.filter((a) => a.leido), ver = nuevos.concat(antes ? viejos : viejos.slice(0, nuevos.length ? 0 : 2)), ocultos = D.avisos.length - ver.length;
+    el.innerHTML = `<div class="tarjeta" id="avZona"><div class="av-cab"><b>Avisos</b>${D.sin_leer ? `<span class="av-chip">${D.sin_leer} sin leer</span>` : ''}<span class="av-sp"></span>
+        ${D.sin_leer > 1 ? '<button class="b sec" data-av="todos">Marcar todo como leído</button>' : ''}${D.puede_alertar ? '<button class="b sec" data-av="alerta">Enviar alerta</button>' : ''}
+        ${D.admin ? `<button class="b sec" data-av="bandeja">Bandeja${D.pendientes ? ` (${D.pendientes})` : ''}</button><button class="b" data-av="nuevo">Nuevo aviso</button>` : ''}</div>
+      ${msg ? `<div class="aviso ok">${h(msg)}</div>` : ''}
+      ${ver.length ? `<div class="av-lista">${ver.map((a) => `<div class="av-c${a.nivel === 'importante' ? ' imp' : ''}${a.leido ? ' leido' : ''}"><h4>${a.nivel === 'importante' && !a.leido ? '<span class="av-et">Importante</span>' : ''}<span>${h(a.titulo)}</span></h4><p>${h(a.texto)}</p>
+        <div class="av-meta"><span>${fch(a.desde)}</span><span>${h(a.autor_nombre)}</span><span class="av-sp"></span>${a.leido ? '<span>Leído</span>' : `<button class="b sec" data-leer="${a.id}">Entendido</button>`}</div></div>`).join('')}</div>` : '<p class="mini" style="margin:0">No hay avisos vigentes.</p>'}
+      ${ocultos > 0 || antes ? `<div class="acciones"><button class="b sec" data-av="antes">${antes ? 'Ocultar los ya leídos' : `Ver los ya leídos (${ocultos})`}</button></div>` : ''}
+      ${D.puede_alertar && D.enviadas.length ? `<p class="mini" style="margin:8px 0 0">Tus alertas: ${D.enviadas.map((x) => `${h(x.titulo)} <span class="av-et">${EST[x.estado] || h(x.estado)}</span>`).join(' · ')}</p>` : ''}</div>`;
+    const otra = (m) => { if (el.isConnected) zona(el, typeof m === 'string' ? m : '').catch(() => {}); };
+    const leer = async (id) => { try { await api('POST', 'm/widgets/avisos/leer', { id }); } catch (e) { /* se reintenta al volver */ } otra(); };
+    el.querySelectorAll('[data-leer]').forEach((b) => b.onclick = () => leer(+b.dataset.leer));
+    el.querySelectorAll('[data-av]').forEach((b) => b.onclick = async () => { const a = b.dataset.av;
+      if (a === 'todos') return leer('todos');
+      if (a === 'antes') { el.dataset.antes = antes ? '0' : '1'; return otra(); }
+      if (a === 'alerta') return formAviso({ modo: 'alerta' }, null, otra);
+      if (a === 'bandeja') return bandeja(otra);
+      if (a === 'nuevo') { let B; try { B = await api('GET', 'm/widgets/avisos/bandeja'); } catch (e) { return; } formAviso({ dest_tipo: 'todos', nivel: 'info' }, B.listas, otra); } });
+  }, { id: 'widgets.avisos', titulo: 'Avisos generales' });
+
+  // «Diseñar» junto al título Resumen: qué tableros del inicio ve cada perfil (el administrador los ve todos)
+  Nucleo.disenarInicio = async (tableros, alGuardar) => {
+    css(); let J; try { J = await api('GET', 'm/widgets/inicio'); } catch (e) { const p0 = panel('Diseñar el Resumen', ''); return aviso(p0.querySelector('#pCuerpo') || p0, 'mal', e.message); }
+    if (!J.perfiles.length) { panel('Diseñar el Resumen', '<p class="mini">Todavía no hay perfiles. Creá uno en Usuarios › Perfiles y volvé.</p>'); return; }
+    let sel = J.perfiles[0].id;
+    const p = panel('Diseñar el Resumen por perfil', `<p class="mini">Elegí un perfil y marcá qué tableros del Resumen ve. Los avisos se ven siempre. Además, un tablero solo aparece si el perfil tiene algún acceso de ese módulo.</p>
+      <div class="fcampo"><label for="disP">Perfil</label><select id="disP">${J.perfiles.map((x) => `<option value="${h(x.id)}">${h(x.nombre)}${x.activo ? '' : ' (inactivo)'}</option>`).join('')}</select></div>
+      <div class="dis-l" id="disL"></div><div class="acciones"><button class="b" id="disG">Guardar</button><button class="b sec" id="disT">Mostrar todos</button></div><div id="disM"></div>`);
+    const g = (s) => p.querySelector(s);
+    const lista = () => { const oc = new Set(J.perfiles.find((x) => x.id === sel).ocultos);
+      g('#disL').innerHTML = tableros.map((w) => `<label><input type="checkbox" value="${h(w.id)}" ${oc.has(w.id) ? '' : 'checked'}> ${h(w.titulo)} <small>· ${h(w.mod || 'núcleo')}</small></label>`).join(''); };
+    g('#disP').onchange = () => { sel = g('#disP').value; lista(); g('#disM').innerHTML = ''; }; lista();
+    g('#disT').onclick = () => g('#disL').querySelectorAll('input').forEach((i) => { i.checked = true; });
+    g('#disG').onclick = async () => { const oc = [...g('#disL').querySelectorAll('input:not(:checked)')].map((i) => i.value);
+      try { const r = await api('PUT', 'm/widgets/inicio/' + encodeURIComponent(sel), { ocultos: oc }); J.perfiles.find((x) => x.id === sel).ocultos = r.ocultos; aviso(g('#disM'), 'ok', `Guardado: ese perfil ve ${tableros.length - r.ocultos.length} de ${tableros.length} tableros.`); alGuardar?.(); }
+      catch (e) { aviso(g('#disM'), 'mal', e.message); } };
+  };
+})();

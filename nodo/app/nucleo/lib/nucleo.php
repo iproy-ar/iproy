@@ -12,11 +12,12 @@ declare(strict_types=1);
 
 namespace Nucleo;
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const ABI = 1;                    // versión del ABI de módulos: modulo.json declara "abi": 1
 const PROTOCOLO = 'colmena/1';
 const ROLES = ['AD' => 'Administrador del nodo', 'GM' => 'Gestor de mantenimiento', 'EJ' => 'Ejecutor (técnico o empresa)',
-               'SO' => 'Solicitante', 'FT' => 'Telemetría (sistemas y sensores)', 'CI' => 'Consulta'];
+               'SO' => 'Solicitante', 'FT' => 'Telemetría (sistemas y sensores)', 'CI' => 'Consulta',
+               'AC' => 'Auditor central (ve datos de otros nodos)'];   // 1.8.1: en el Servidor PIM propio opera como CI (solo lectura)
 
 require_once dirname(__DIR__, 2) . '/_iproy/lib_nodo.php';
 
@@ -133,6 +134,7 @@ function responder(int $http, array $datos, array $cab = []): never {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     foreach ($cab as $k => $v) header("$k: $v");
+    if (function_exists(__NAMESPACE__ . '\\filtrar_respuesta')) $datos = filtrar_respuesta($datos);   // 1.8.1: datos sensibles fuera
     echo json_encode($datos, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
     exit;
 }
@@ -196,6 +198,6 @@ function proxy_salida(): string {
 function cargar(): void {
     static $ok = false;
     if ($ok) return;
-    foreach (['diario', 'identidad', 'modulos', 'bus', 'tareas', 'usuarios', 'pimcli', 'colmena', 'malla', 'proc', 'apariencia', 'catalogos', 'recuperacion', 'qr', 'docx', 'planilla', 'actualizacion'] as $l) require_once __DIR__ . "/$l.php";
+    foreach (['diario', 'identidad', 'modulos', 'bus', 'tareas', 'usuarios', 'pimcli', 'colmena', 'malla', 'proc', 'apariencia', 'catalogos', 'recuperacion', 'qr', 'docx', 'planilla', 'actualizacion', 'plugins', 'empresas'] as $l) require_once __DIR__ . "/$l.php";
     $ok = true;
 }
