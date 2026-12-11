@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$VERSION = '1.8.0'   # la del código que baja de GitHub (tag v1.8.0); con IPROY_INST_CODIGO instala ese ZIP o carpeta
+$VERSION = '1.8.1'   # la del código que baja de GitHub (tag v1.8.1); con IPROY_INST_CODIGO instala ese ZIP o carpeta
 $UI_B64 = '__UI_HTML_B64__'   # armar.sh pone acá la interfaz (base64) para distribuir un solo archivo
 $UNINSTALL_B64 = '__UNINSTALL_PS1_B64__'   # ídem: plantilla del desinstalador (plantillas\uninstall.ps1)
 $AQUI = Split-Path -Parent $MyInvocation.MyCommand.Path
