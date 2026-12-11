@@ -14,6 +14,8 @@
 | `colmena.sh` | Dos nodos iniciados en el mismo equipo (pueden ser de productos distintos) y, opcionalmente, un hub | `bash pruebas/colmena.sh <nodo-A> <nodo-B> [http://127.0.0.1:8070]` |
 | `tunel.sh` | Dos nodos iniciados con vínculo activo y un hub central de uso exclusivo (la prueba cambia su `config.php` y lo restaura). Pone los nodos en modo `central` mientras dura | `HUB_DIR=<hub> [OTROS="<nodo-C>"] bash pruebas/tunel.sh <nodo-A> <nodo-B> http://127.0.0.1:8070` |
 | `malla.sh` | **Tres** nodos iniciados y un hub central de uso exclusivo. Arma A—B y B—C directos y A—C «solo por terceros» | `HUB_DIR=<hub> bash pruebas/malla.sh <nodo-A> <nodo-B> <nodo-C> http://127.0.0.1:8070` |
+| `perfiles.sh` | Un nodo iniciado con `stock` y `widgets`. Crea usuarios `pf*` (AD, GM, CI, EJ, SO) y dos perfiles de prueba; los desactiva y borra al terminar | `bash pruebas/perfiles.sh <nodo>` |
+| `red_datos.sh` | Dos nodos vinculados (correr antes `colmena.sh`). Crea un lugar y dos activos en B y usuarios SO, GM, CI, AC y AD en A | `bash pruebas/red_datos.sh <nodo-A> <nodo-B>` |
 | `inventario.sh` | Un nodo iniciado con `pim` y `preventivos` (y `reportes`, si está). Crea dos usuarios y activos con un sufijo al azar; al terminar quedan «cargados por error» | `bash pruebas/inventario.sh <nodo>` |
 | `industrial.sh` | Un nodo iniciado; opcionales: `herramientas/simuladores/modbus_sim.py` (pymodbus) y un broker MQTT con `amqtt_pub` | `bash pruebas/industrial.sh <nodo>` |
 

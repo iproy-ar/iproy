@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  iProy-Control · iProy Portable «Colmena» · v1.8.0 · 09-12-2026 (núcleo modular + colmena con cola de salida + Servidor PIM alineado con IHE + listas, stock y recuperación sin Internet)
+#  iProy-Control · iProy Portable «Colmena» · v1.8.1 · 10-12-2026 (datos de otros nodos + núcleo modular + colmena con cola de salida + Servidor PIM alineado con IHE + listas, stock y recuperación sin Internet)
 #  Lanzador del nodo para Linux x64. No requiere permisos de administrador.
 #
 #  Uso:  ./iProy-Control.sh <comando> [opciones]
@@ -20,6 +20,7 @@
 #    actualizar <paquete.zip> [--forzar] | --volver
 #                         instala una versión nueva SOBRE lo instalado (respaldo, detener, código nuevo, iniciar con migraciones;
 #                         si no arranca, vuelve sola a la anterior). Los datos no se tocan. También desde Configuración › Actualizaciones.
+#    permisos [usuario]   con sudo: el usuario del nodo vuelve a ser dueño del producto (la pantalla lo pide con pkexec)
 #    verificar            compara sha256 de runtime/ app/ conf/ tools/ con MANIFEST.sha256
 #    confiar-ca           agrega la CA del nodo al almacén NSS del usuario (Chrome/Firefox)
 #    fhir-cliente alta <id> <jwks.json> ["system/*.read"]   registra un sistema externo (API FHIR)
@@ -54,7 +55,7 @@ MDB="${IPROY_MARIADB_DIR:-$RT/mariadb}"          # bintar oficial descomprimido 
 DATA="${IPROY_DATA_DIR:-$RAIZ/data}"
 APP="$RAIZ/app"
 RUN="$DATA/run"
-VER="1.8.0"
+VER="1.8.1"
 ALFABETO="23456789ABCDEFGHJKMNPQRSTUVWXYZ"     # sin 0 O 1 I L (P-1)
 BASES="legado_iproy legado_requerimientos legado_stock_mant legado_iot legado_user_gestion legado_analiticas legado_preventivos iproy"
 
@@ -936,6 +937,7 @@ cmd_actualizar() {
   if [[ -z "${IPROY_DESPRENDIDO:-}" ]] && command -v setsid >/dev/null; then IPROY_DESPRENDIDO=1 exec setsid -w bash "${BASH_SOURCE[0]}" actualizar "$@"; fi
   export IPROY_DESPRENDIDO=1
   cargar_env; mkdir -p "$DATA/actualizaciones" "$DATA/logs"
+  cd "$(dirname "$RAIZ")"   # 1.8.1: la carpeta de trabajo, afuera del producto (igual que en Windows, donde impedía renombrar app/)
   local H="$RAIZ/tools/actualizar.php" LANZ="$RAIZ/$(basename "${BASH_SOURCE[0]}")" accion=aplicar cod res
   [[ -f "$H" ]] || fallo "falta tools/actualizar.php"
   case "${1:-}" in
@@ -951,6 +953,9 @@ cmd_actualizar() {
   paso respaldo "Respaldo de la base"
   vivo mariadb || ( cmd_start --no-abrir ) >/dev/null 2>&1 || true
   if ! ( cmd_respaldo ); then terminar error "No se pudo hacer el respaldo de la base: no se tocó nada"; fallo "sin respaldo no se actualiza"; fi
+  # 1.8.1: el respaldo tiene que abrirse bien (gzip -t) y tener contenido
+  local rb; rb="$(ls -1t "$DATA"/backups/*.sql.gz 2>/dev/null | head -1 || true)"
+  if [[ -z "$rb" ]] || ! gzip -t "$rb" 2>/dev/null || (( $(stat -c%s "$rb") < 1024 )); then terminar error "El respaldo de la base salió vacío o dañado: no se tocó nada"; fallo "respaldo inválido"; fi
   log "actualización: deteniendo"; paso detener "Deteniendo el sistema"
   cmd_stop >/dev/null 2>&1 || true
   paso codigo "Cambiando el código"
@@ -972,6 +977,26 @@ cmd_actualizar() {
     terminar error "La versión nueva no arrancó: se volvió a la anterior (ver data/logs/actualizacion.log)"
   else terminar error "No arrancó"; fi
   fallo "actualización fallida"
+}
+
+# 1.8.1: como root (pkexec desde Configuración › Actualizaciones › «Pedir permiso», o sudo a mano): el usuario del nodo vuelve a ser dueño
+# de todo el producto (p. ej. si se instaló o se actualizó con sudo) y puede crear carpetas al lado (código anterior para «volver atrás»).
+cmd_permisos() {
+  local u="${1:-${SUDO_USER:-}}"
+  [[ -z "$u" && -n "${PKEXEC_UID:-}" ]] && u="$(id -nu "$PKEXEC_UID")"
+  [[ $EUID -eq 0 ]] || fallo "permisos: correlo con sudo (la pantalla lo pide con pkexec)"
+  [[ -n "$u" ]] && id "$u" >/dev/null 2>&1 || fallo "permisos: indicá el usuario del nodo (permisos <usuario>)"
+  local g afuera; g="$(id -gn "$u")"; afuera="$(dirname "$RAIZ")"
+  log "permisos: $u:$g dueño de $RAIZ"
+  chown -R "$u:$g" "$RAIZ"; chmod -R u+rwX "$RAIZ"
+  for v in "$RAIZ".codigo-*; do [[ -d "$v" ]] && chown -R "$u:$g" "$v"; done
+  if command -v runuser >/dev/null && runuser -u "$u" -- test -w "$afuera"; then :
+  elif command -v setfacl >/dev/null; then setfacl -m "u:$u:rwx" "$afuera" && log "permisos: $u puede crear carpetas en $afuera (ACL)"
+  else log "⚠ permisos: $u no puede escribir en $afuera y no está setfacl: sudo chown $u \"$afuera\" o mové el producto a tu carpeta personal"; fi
+  mkdir -p "$DATA/actualizaciones"
+  printf '{"resultado":"ok","para":"permisos","usuario":"%s","ts":%s}\n' "$u" "$(date +%s)" > "$DATA/actualizaciones/permiso.json"
+  chown "$u:$g" "$DATA/actualizaciones/permiso.json"
+  log "permisos: listo para $u"
 }
 
 cmd_verificar() {
@@ -1094,6 +1119,7 @@ case "${1:-}" in
   importar-datos) shift; cmd_importar_datos "$@";;
   respaldo) cmd_respaldo;;
   actualizar) shift; cmd_actualizar "$@";;
+  permisos) shift; cmd_permisos "$@";;
   restaurar) shift; cmd_restaurar "$@";;
   verificar) cmd_verificar;;
   confiar-ca) cmd_confiar_ca;;

@@ -326,6 +326,108 @@ function op_refes(?string $id): never {
         ['name' => 'total', 'valueInteger' => $n], ['name' => 'completos', 'valueInteger' => $nc],
         ['name' => 'norma', 'valueString' => 'Res. SGS 532/2026: marca, modelo, fecha de fabricación o puesta en marcha, pertenencia y n.º de producto ANMAT']], $par)]);
 }
+/**
+ * 1.8.1 · Device/$catalogo: lista compacta de lugares (Location) y equipos e instalaciones (Device) activos, para que otro nodo de la
+ * colmena pueda elegirlos de una lista sin saber cómo se llaman acá. Primero los lugares, después los equipos; ?_offset y ?_count (hasta 1000).
+ * Cada item: ref, tipo (lugar | sistema | activo | equipo-medico), nombre, codigo y, si tiene, lugar (nombre) y lugarRef.
+ * Roles: los que pueden buscar Device (GM, EJ, SO, CI); no publica descripciones ni datos de órdenes.
+ */
+function op_catalogo(): never {
+    $cli = exigir('Device', 's');
+    exigir_rol($cli, ['GM', 'EJ', 'SO', 'CI'], 'consultar el catálogo de equipos y lugares');
+    $count = max(1, min(1000, (int) ($_GET['_count'] ?? 500))); $offset = max(0, (int) ($_GET['_offset'] ?? 0));
+    $nl = (int) pdo()->query("SELECT COUNT(*) FROM pim_local WHERE estado = 'active'")->fetchColumn();
+    $nd = (int) pdo()->query("SELECT COUNT(*) FROM pim_activo WHERE estado = 'active'")->fetchColumn();
+    $items = [];
+    if ($offset < $nl) {
+        $q = pdo()->prepare("SELECT l.id, l.codigo, l.nombre, l.parte_de, p.nombre AS padre FROM pim_local l LEFT JOIN pim_local p ON p.id = l.parte_de
+                             WHERE l.estado = 'active' ORDER BY l.nombre, l.id LIMIT $count OFFSET $offset");
+        $q->execute();
+        foreach ($q->fetchAll() as $r) $items[] = ['Location/' . $r['id'], 'lugar', $r['nombre'], $r['codigo'], $r['padre'], $r['parte_de'] ? 'Location/' . $r['parte_de'] : null];
+    }
+    $resta = $count - count($items);
+    if ($resta > 0) {
+        $o2 = max(0, $offset - $nl);
+        $q = pdo()->prepare("SELECT a.id, a.clase, a.codigo, a.nombre, a.local_id, l.nombre AS lugar FROM pim_activo a LEFT JOIN pim_local l ON l.id = a.local_id
+                             WHERE a.estado = 'active' ORDER BY a.nombre, a.id LIMIT $resta OFFSET $o2");
+        $q->execute();
+        foreach ($q->fetchAll() as $r) $items[] = ['Device/' . $r['id'], $r['clase'], $r['nombre'], $r['codigo'], $r['lugar'], $r['local_id'] ? 'Location/' . $r['local_id'] : null];
+    }
+    $GLOBALS['iproy_pim_audit']['n'] = count($items);
+    $par = [['name' => 'total', 'valueInteger' => $nl + $nd], ['name' => 'lugares', 'valueInteger' => $nl], ['name' => 'equipos', 'valueInteger' => $nd],
+            ['name' => 'offset', 'valueInteger' => $offset]];
+    foreach ($items as [$ref, $tipo, $nom, $cod, $lug, $lref])
+        $par[] = ['name' => 'item', 'part' => array_values(array_filter([['name' => 'ref', 'valueString' => $ref], ['name' => 'tipo', 'valueCode' => $tipo],
+            ['name' => 'nombre', 'valueString' => (string) $nom], $cod !== null && $cod !== '' ? ['name' => 'codigo', 'valueString' => (string) $cod] : null,
+            $lug ? ['name' => 'lugar', 'valueString' => (string) $lug] : null, $lref ? ['name' => 'lugarRef', 'valueString' => $lref] : null]))];
+    responder(200, ['resourceType' => 'Parameters', 'parameter' => $par]);
+}
+
+/**
+ * 1.8.1 · Task/$resumen?meses=12&parcial=true: indicadores agregados de las órdenes del nodo, sin textos ni personas, para el panel
+ * Dash-gráficas de este nodo y para la auditoría de otro nodo de la colmena (mismo cálculo en los dos casos).
+ *   mes (uno por mes, del más viejo al más nuevo; los últimos «meses» CERRADOS y, con parcial=true, el mes en curso marcado):
+ *     ingresadas (por fecha de alta) · realizadas (finalizadas o conformadas, por fecha de fin) · backlog (abiertas el último día del mes,
+ *     sin rechazadas ni anuladas) · cierre-dias (promedio entre alta y fin, por mes de fin) · cierre-mismo-dia (% cerradas el día del pedido)
+ *     · preventivo / correctivo / otro / sin-dato (realizadas por tipo de mantenimiento, EN 13306)
+ *   cert: realizadas del último mes cerrado por categoría (las preventivas van juntas) · por-estado, por-prioridad, por-lugar: órdenes
+ *   abiertas hoy · inventario: activos activos por clase · lugares. Un cliente Ejecutor solo cuenta las órdenes de su organización.
+ */
+const FIN_ORDEN = ['finalizada', 'conformada'];
+const CERRADAS = ['finalizada', 'conformada', 'rechazada', 'anulada'];
+function op_resumen(): never {
+    $cli = exigir('Task', 's');
+    $meses = in_array((int) ($_GET['meses'] ?? 12), [3, 6, 12, 24, 36], true) ? (int) $_GET['meses'] : 12;
+    $parcial = ($_GET['parcial'] ?? 'true') !== 'false';
+    $m0 = (new \DateTimeImmutable('first day of this month'))->setTime(0, 0);
+    $lista = []; for ($i = $meses; $i >= 1; $i--) $lista[] = $m0->modify("-$i month")->format('Y-m');
+    if ($parcial) $lista[] = $m0->format('Y-m');
+    $ini = $lista[0] . '-01 00:00:00'; $finR = $parcial ? date('Y-m-d H:i:s') : $m0->format('Y-m-d H:i:s');
+    $org = org_de_cliente($cli);
+    $q = function (string $sql, array $x = []) { $s = pdo()->prepare($sql); $s->execute($x); return $s->fetchAll(); };
+    $en = fn(array $l) => "'" . implode("','", $l) . "'";
+    $wo = $org ? ' AND o.responsable_id = ?' : ''; $ao = $org ? [$org] : [];
+    // una sola lectura: todo lo que estuvo vivo en el período (para el backlog) o se creó o cerró en él
+    $filas = $q("SELECT o.autoria, COALESCE(o.fin, IF(o.estado_negocio IN (" . $en(FIN_ORDEN) . "), o.actualizado, NULL)) fin, o.estado_negocio e, o.tipo_mantenimiento t,
+                        COALESCE(NULLIF(o.categoria_texto, ''), o.categoria_codigo) c
+                 FROM pim_orden o WHERE o.estado_negocio NOT IN ('rechazada','anulada') AND o.autoria < ? AND (o.fin IS NULL OR o.fin >= ?)$wo", array_merge([$finR, $ini], $ao));
+    $M = []; foreach ($lista as $ym) $M[$ym] = ['ingresadas' => 0, 'realizadas' => 0, 'backlog' => 0, 'dias' => 0.0, 'mismo' => 0, 'preventivo' => 0, 'correctivo' => 0, 'otro' => 0, 'sin-dato' => 0];
+    $finMes = []; foreach ($lista as $ym) $finMes[$ym] = date('Y-m-d H:i:s', min(strtotime("$ym-01 +1 month"), time()));
+    $ultCerrado = $m0->modify('-1 month')->format('Y-m'); $cert = [];
+    foreach ($filas as $r) {
+        $ya = substr((string) $r['autoria'], 0, 7); $fin = $r['fin'] ? (string) $r['fin'] : null; $hecha = in_array($r['e'], FIN_ORDEN, true) && $fin;
+        if (isset($M[$ya])) $M[$ya]['ingresadas']++;
+        if ($hecha && isset($M[$yf = substr($fin, 0, 7)])) {
+            $x = &$M[$yf]; $x['realizadas']++; $d = max(0, (strtotime($fin) - strtotime((string) $r['autoria'])) / 86400); $x['dias'] += $d;
+            if (substr($fin, 0, 10) === substr((string) $r['autoria'], 0, 10)) $x['mismo']++;
+            $t = (string) $r['t']; $x[$t === '' ? 'sin-dato' : (str_starts_with($t, 'preventivo') ? 'preventivo' : (str_starts_with($t, 'correctivo') ? 'correctivo' : 'otro'))]++; unset($x);
+            if ($yf === $ultCerrado && $ya === $ultCerrado) { $k = str_starts_with((string) $r['t'], 'preventivo') ? 'Mantenimientos preventivos' : ((string) $r['c'] !== '' ? (string) $r['c'] : 'Sin categoría'); $cert[$k] = ($cert[$k] ?? 0) + 1; }
+        }
+        foreach ($finMes as $ym => $corte) if ((string) $r['autoria'] < $corte && (!$hecha || $fin >= $corte)) $M[$ym]['backlog']++;
+    }
+    arsort($cert);
+    $par = [['name' => 'generado', 'valueDateTime' => date('c')], ['name' => 'meses', 'valueInteger' => $meses]];
+    if ($parcial) $par[] = ['name' => 'parcial', 'valueString' => $m0->format('Y-m') . ' al ' . date('d/m')];
+    foreach ($M as $ym => $x) $par[] = ['name' => 'mes', 'part' => [
+        ['name' => 'clave', 'valueString' => $ym], ['name' => 'ingresadas', 'valueInteger' => $x['ingresadas']], ['name' => 'realizadas', 'valueInteger' => $x['realizadas']],
+        ['name' => 'backlog', 'valueInteger' => $x['backlog']], ['name' => 'cierre-dias', 'valueDecimal' => $x['realizadas'] ? round($x['dias'] / $x['realizadas'], 1) : 0],
+        ['name' => 'cierre-mismo-dia', 'valueDecimal' => $x['realizadas'] ? round($x['mismo'] * 100 / $x['realizadas'], 1) : 0],
+        ['name' => 'preventivo', 'valueInteger' => $x['preventivo']], ['name' => 'correctivo', 'valueInteger' => $x['correctivo']],
+        ['name' => 'otro', 'valueInteger' => $x['otro']], ['name' => 'sin-dato', 'valueInteger' => $x['sin-dato']]]];
+    $grupo = fn(string $nombre, array $l) => array_map(fn($k, $n) => ['name' => $nombre, 'part' => [['name' => 'clave', 'valueString' => (string) $k], ['name' => 'n', 'valueInteger' => (int) $n]]], array_keys($l), array_values($l));
+    $col = fn(array $f) => array_column($f, 'n', 'k');
+    $abiertas = "o.estado_negocio NOT IN (" . $en(CERRADAS) . ")$wo";
+    $par = array_merge($par, $grupo('cert', array_slice($cert, 0, 12, true)),
+        $grupo('por-estado', $col($q("SELECT o.estado_negocio k, COUNT(*) n FROM pim_orden o WHERE $abiertas GROUP BY k ORDER BY n DESC", $ao))),
+        $grupo('por-prioridad', $col($q("SELECT o.prioridad k, COUNT(*) n FROM pim_orden o WHERE $abiertas GROUP BY k ORDER BY n DESC", $ao))),
+        $grupo('por-lugar', $col($q("SELECT COALESCE(l.nombre, la.nombre, 'Sin lugar') k, COUNT(*) n FROM pim_orden o LEFT JOIN pim_local l ON l.id = o.local_id
+                LEFT JOIN pim_activo d ON d.id = o.activo_id LEFT JOIN pim_local la ON la.id = d.local_id WHERE $abiertas GROUP BY k ORDER BY n DESC LIMIT 15", $ao))),
+        $grupo('inventario', $col($q("SELECT clase k, COUNT(*) n FROM pim_activo WHERE estado = 'active' GROUP BY clase ORDER BY n DESC"))),
+        [['name' => 'ultimo-cerrado', 'valueString' => $ultCerrado],
+         ['name' => 'lugares', 'valueInteger' => (int) pdo()->query("SELECT COUNT(*) FROM pim_local WHERE estado = 'active'")->fetchColumn()]]);
+    $GLOBALS['iproy_pim_audit']['n'] = count($filas);
+    responder(200, ['resourceType' => 'Parameters', 'parameter' => $par]);
+}
 /** RiskAssessment?subject=Group/x-g · RiskAssessment?banda=A · Provenance?target=Task/x · Group?member=Device/x */
 function buscar_especial(string $tipo, array $ps, array $cli): never {
     $f = []; foreach ($ps as [$k, $v]) $f[explode(':', $k)[0]] = $v;

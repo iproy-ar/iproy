@@ -11,6 +11,9 @@ return [
     ['PUT', '/yo/ultimo', 'pim.usar', function (array $c) { recordar((array) $c['usuario'], (string) ($c['cuerpo']['local_id'] ?? '')); return ['ultimo' => (string) ($c['cuerpo']['local_id'] ?? '')]; }],
     ['GET', '/usuarios', 'requerimientos.configurar', fn(array $c) => ['usuarios' => filas('SELECT u.usuario, u.nombre, u.rol, u.activo, r.local_id, r.local_nombre FROM nucleo_usuario u LEFT JOIN req_usuario r ON r.usuario = u.usuario ORDER BY u.usuario')]],
     ['PUT', '/usuarios/{usuario}/servicio', 'requerimientos.configurar', function (array $c) { fijar_servicio($c['params']['usuario'], $c['cuerpo'], (array) $c['usuario']); return ['usuario' => $c['params']['usuario']]; }],
+    // 1.5.0: correo de cada servicio (Configuración › Correos de servicios); '*' es el correo por defecto
+    ['GET', '/correos', 'requerimientos.configurar', fn(array $c) => \Modulos\Requerimientos\correos_servicios()],
+    ['PUT', '/correos/{local}', 'requerimientos.configurar', fn(array $c) => \Modulos\Requerimientos\guardar_correo(rawurldecode((string) $c['params']['local']), (array) $c['cuerpo'], (array) $c['usuario'])],
     // operarios de cada empresa y su trabajo en las órdenes
     ['GET', '/operarios', 'pim.ordenes.operar', fn(array $c) => ['operarios' => \Modulos\Requerimientos\operarios((array) $c['usuario'], (string) ($c['query']['org'] ?? ''), !empty($c['query']['todos']))]],
     ['POST', '/operarios', 'pim.ordenes.operar', fn(array $c) => ['_http' => 201, 'operario' => \Modulos\Requerimientos\guardar_operario((array) $c['usuario'], null, (array) $c['cuerpo'])]],

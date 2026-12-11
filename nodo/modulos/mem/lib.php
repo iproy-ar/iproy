@@ -242,10 +242,10 @@ function tls_certificado(array $c): array {
     if (!empty($c['tls_cert']) && !empty($c['tls_clave'])) return [(string) $c['tls_cert'], (string) $c['tls_clave']];
     $d = dir_datos('mem-tls'); $cert = "$d/cert.pem"; $clave = "$d/clave.pem";
     if (!is_file($cert) || !is_file($clave)) {
-        $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']) ?: throw new \RuntimeException('openssl: no se pudo crear la clave TLS');
-        $csr = openssl_csr_new(['commonName' => gethostname() ?: 'nodo-pim'], $k, ['digest_alg' => 'sha256']);
-        $x = openssl_csr_sign($csr, null, $k, 3650, ['digest_alg' => 'sha256'], random_int(1, PHP_INT_MAX));
-        openssl_pkey_export($k, $pem); openssl_x509_export($x, $crt);
+        $k = \Nucleo\clave_ec_nueva('prime256v1');   // 1.8.1: sin depender del openssl.cnf del equipo
+        $csr = openssl_csr_new(['commonName' => gethostname() ?: 'nodo-pim'], $k, \Nucleo\openssl_opc(['digest_alg' => 'sha256']));
+        $x = openssl_csr_sign($csr, null, $k, 3650, \Nucleo\openssl_opc(['digest_alg' => 'sha256']), random_int(1, PHP_INT_MAX));
+        $pem = \Nucleo\clave_pem($k); openssl_x509_export($x, $crt);
         file_put_contents($clave, $pem, LOCK_EX); @chmod($clave, 0600); file_put_contents($cert, $crt, LOCK_EX);
     }
     return [$cert, $clave];

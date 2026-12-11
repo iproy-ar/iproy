@@ -176,3 +176,4 @@ function resumen(): array {
 }
 
 require_once __DIR__ . '/panol.php';   // 1.2: reposición, pedidos, conteo cíclico y reportes del pañol
+require_once __DIR__ . '/compras.php';   // 1.5: previsión de compras

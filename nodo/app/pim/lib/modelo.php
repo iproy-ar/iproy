@@ -443,6 +443,7 @@ function task_fhir(array $r): array {
         'intent' => 'order', 'priority' => $r['prioridad'],
         'code' => categoria($r),
         'description' => cfg()['exponer_detalle'] ? $r['descripcion'] : null,
+        'reasonCode' => !empty($r['solicitante']) ? ['text' => 'Solicitado por: ' . $r['solicitante']] : null,   // 1.8.1: solicitante traído del sistema de origen
         'reasonReference' => ($ob = obs_de_orden($r)) ? ['reference' => 'Observation/' . $ob] : null,
         'focus' => dev_ref_cod($r['activo_id']),
         'executionPeriod' => quitar_nulos(['start' => iso($r['inicio']), 'end' => iso($r['fin'])]) ?: null,

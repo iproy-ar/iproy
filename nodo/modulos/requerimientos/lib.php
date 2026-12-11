@@ -123,3 +123,77 @@ function reporte_operarios(array $u, array $g): array {
     usort($por, fn($x, $y) => $y['ordenes'] <=> $x['ordenes'] ?: strcmp($x['operario'], $y['operario']));
     return ['desde' => $desde, 'hasta' => $hasta, 'por_operario' => array_values($por), 'registro' => $reg];
 }
+
+// ---------------------------------------------------------------- correo de cada servicio (1.5.0)
+// El aviso de un pedido va al correo DEL SERVICIO que lo hizo. Ese correo sale, en este orden, de:
+//   1) el que se cargó en Configuración › Correos de servicios;  2) el correo de un usuario activo de ese servicio (el que ingresó último);
+//   3) el correo por defecto.  Sin ninguno de los tres, ese aviso no sale.
+/** → [correo, origen]  origen: configurado | usuarios | defecto | ninguno */
+function correo_servicio(string $local_id): array {
+    if ($local_id !== '' && preg_match(RX_ID, $local_id)) {
+        $e = valor('SELECT email FROM req_servicio_correo WHERE local_id = ?', [$local_id]);
+        if ($e) return [(string) $e, 'configurado'];
+        $e = correo_deducido($local_id);
+        if ($e !== '') return [$e, 'usuarios'];
+    }
+    $e = (string) (valor("SELECT email FROM req_servicio_correo WHERE local_id = '*'") ?: '');
+    return $e !== '' ? [$e, 'defecto'] : ['', 'ninguno'];
+}
+function correo_deducido(string $local_id): string {
+    return (string) (valor("SELECT u.email FROM req_usuario r JOIN nucleo_usuario u ON u.usuario = r.usuario
+        WHERE r.local_id = ? AND u.activo = 1 AND u.email IS NOT NULL AND u.email <> '' ORDER BY u.ultimo_ingreso IS NULL, u.ultimo_ingreso DESC, u.usuario LIMIT 1", [$local_id]) ?: '');
+}
+/** Servicios del directorio PIM (los mismos que ofrece «Nueva solicitud») con su correo vigente y de dónde sale. */
+function correos_servicios(): array {
+    $serv = [];
+    for ($off = 0, $k = 0; $k < 30; $k++) {
+        $r = pim('GET', "Location?_count=200&_offset=$off", null, ['rol' => 'GM', 'timeout' => 15]);
+        if (($r['http'] ?? 0) >= 400) throw new Fallo(502, 'El Servidor PIM no entregó los servicios');
+        $e = (array) ($r['cuerpo']['entry'] ?? []); if (!$e) break;
+        foreach ($e as $x) {
+            $l = (array) ($x['resource'] ?? []);
+            if (($l['status'] ?? '') === 'inactive' || array_filter((array) ($l['meta']['profile'] ?? []), fn($p) => str_ends_with((string) $p, 'pim-establecimiento'))) continue;
+            $cod = ''; foreach ((array) ($l['identifier'] ?? []) as $i) if (str_ends_with((string) ($i['system'] ?? ''), '/sid/local')) $cod = (string) ($i['value'] ?? '');
+            $serv[(string) $l['id']] = ['nombre' => (string) ($l['name'] ?? $l['id']), 'codigo' => $cod, 'baja' => false];
+        }
+        $off += count($e); if ($off >= (int) ($r['cuerpo']['total'] ?? 0)) break;
+    }
+    $conf = []; $defecto = '';
+    foreach (filas('SELECT local_id, nombre, email, modificado, modificado_por FROM req_servicio_correo') as $c) {
+        if ($c['local_id'] === '*') { $defecto = (string) $c['email']; continue; }
+        $conf[$c['local_id']] = $c;
+        if (!isset($serv[$c['local_id']])) $serv[$c['local_id']] = ['nombre' => (string) $c['nombre'], 'codigo' => '', 'baja' => true];   // cargado para un servicio que ya no está
+    }
+    $nus = []; foreach (filas('SELECT r.local_id, COUNT(*) n FROM req_usuario r JOIN nucleo_usuario u ON u.usuario = r.usuario WHERE u.activo = 1 AND r.local_id IS NOT NULL GROUP BY r.local_id') as $x) $nus[$x['local_id']] = (int) $x['n'];
+    $filas = [];
+    foreach ($serv as $id => $s) {
+        $id = (string) $id; [$e, $origen] = correo_servicio($id);
+        $filas[] = ['local_id' => $id, 'servicio' => $s['nombre'], 'codigo' => $s['codigo'], 'baja' => $s['baja'], 'email' => $e, 'origen' => $origen, 'usuarios' => $nus[$id] ?? 0,
+            'automatico' => $origen === 'configurado' ? (correo_deducido($id) ?: $defecto) : null,
+            'modificado' => $conf[$id]['modificado'] ?? null, 'modificado_por' => $conf[$id]['modificado_por'] ?? null];
+    }
+    usort($filas, fn($a, $b) => strcasecmp($a['servicio'], $b['servicio']));
+    return ['filas' => $filas, 'defecto' => $defecto, 'avisa' => regla_servicio()];
+}
+/** ¿Hay alguna regla de aviso activa que mande el correo «al servicio»? Sin ella, estos correos no se usan. */
+function regla_servicio(): ?bool {
+    if (!\Nucleo\modulo('notificaciones')) return null;
+    try { return (bool) valor("SELECT 1 FROM ntf_regla WHERE activa = 1 AND canal = 'correo' AND destino LIKE '%{servicio}%' LIMIT 1"); } catch (\Throwable) { return null; }
+}
+/** Carga o cambia el correo de un servicio ('*' = el correo por defecto). Correo vacío = quitarlo y volver al automático. */
+function guardar_correo(string $local_id, array $d, array $u): array {
+    if ($local_id !== '*' && !preg_match(RX_ID, $local_id)) throw new Fallo(422, 'Servicio: identificador inválido');
+    $email = strtolower(trim((string) ($d['email'] ?? '')));
+    if ($email === '') q('DELETE FROM req_servicio_correo WHERE local_id = ?', [$local_id]);
+    else {
+        if (mb_strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new Fallo(422, 'El correo no es válido');
+        $nom = $local_id === '*' ? 'Correo por defecto' : mb_substr(trim((string) ($d['servicio'] ?? '')), 0, 160);
+        if ($nom === '') throw new Fallo(422, 'Falta el nombre del servicio');
+        q('INSERT INTO req_servicio_correo (local_id, nombre, email, modificado, modificado_por) VALUES (?,?,?,NOW(),?)
+           ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), email = VALUES(email), modificado = VALUES(modificado), modificado_por = VALUES(modificado_por)', [$local_id, $nom, $email, (string) ($u['usuario'] ?? '?')]);
+    }
+    asentar('requerimientos.correo', ['correo' => $email === '' ? null : $email], $local_id === '*' ? 'defecto' : $local_id);
+    if ($local_id === '*') return ['local_id' => '*', 'email' => $email, 'origen' => $email === '' ? 'ninguno' : 'defecto'];
+    [$e, $origen] = correo_servicio($local_id);
+    return ['local_id' => $local_id, 'email' => $e, 'origen' => $origen];
+}

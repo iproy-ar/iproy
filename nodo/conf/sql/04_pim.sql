@@ -245,3 +245,6 @@ ALTER TABLE pim_orden ADD COLUMN IF NOT EXISTS decision_ts           DATETIME(3)
 ALTER TABLE pim_activo ADD COLUMN IF NOT EXISTS estado_tipo   VARCHAR(30)  NULL COMMENT 'obsoleto | fuera-de-circulacion | cargado-por-error';
 ALTER TABLE pim_activo ADD COLUMN IF NOT EXISTS estado_motivo VARCHAR(300) NULL;
 ALTER TABLE pim_activo ADD COLUMN IF NOT EXISTS estado_fecha  DATETIME     NULL;
+
+-- 1.8.1: quién pidió la orden en el sistema de origen (intercambio plug and play; Task.reasonCode «Solicitado por: …»)
+ALTER TABLE pim_orden ADD COLUMN IF NOT EXISTS solicitante VARCHAR(160) NULL;

@@ -173,5 +173,25 @@ prueba('frecuencias de la planilla: «Semestral », «mensual», «2 Años», «
 prueba('mensual desde la semana 3 = cada 4 semanas (3, 7, 11…): 13 veces en 2024', ($m = semanas_de_frecuencia('M', 3, 2024))[0] === 3 && $m[1] === 7 && $m[2] === 11 && count($m) === 13);
 prueba('trimestral desde la 2 = 2, 15, 28, 41; diaria = todas las semanas', semanas_de_frecuencia('T', 2, 2026) === [2, 15, 28, 41] && count(semanas_de_frecuencia('D', 1, 2026)) === 53);
 
+echo "Versión del paquete (1.8.1)\n";
+$vprod = (json_decode((string) file_get_contents(__DIR__ . '/../nodo/producto.json'), true) ?: [])['version'] ?? '?';
+$vsh = preg_match('/^VER="([^"]+)"/m', (string) file_get_contents(__DIR__ . '/../nodo/iProy-Control.sh'), $m1) ? $m1[1] : '';
+$vps = preg_match("/^\\\$VER = '([^']+)'/m", (string) file_get_contents(__DIR__ . '/../nodo/iProy-Control.ps1'), $m2) ? $m2[1] : '';
+prueba("los lanzadores dicen la misma versión que producto.json ($vprod · sh $vsh · ps1 $vps)", $vsh === $vprod && $vps === $vprod);
+
+echo "Perfiles y datos sensibles (1.8.1)\n";
+require_once "$N/app/nucleo/lib/usuarios.php";
+$cl = array_fill_keys(Nucleo\SENSIBLES_NUCLEO['datos.costos'], true); $n = 0;
+$x = Nucleo\ocultar_sensibles(['insumos' => [['codigo' => 'A', 'precio' => 10, 'existencia' => 3], ['codigo' => 'B', 'precio' => null]], 'columnas' => ['codigo' => 'Código', 'importe' => 'Importe'],
+    'totales' => ['costo' => 5, 'renglones' => 2], 'lista' => ['precio', 'costo']], $cl, $n);
+prueba('quita precio, importe y costo a cualquier profundidad (también la columna) y cuenta 4', !isset($x['insumos'][0]['precio']) && !array_key_exists('precio', $x['insumos'][1]) && $x['insumos'][0]['existencia'] === 3
+    && !isset($x['columnas']['importe']) && $x['totales'] === ['renglones' => 2] && $n === 4);
+prueba('los VALORES de una lista no se tocan (solo las claves)', $x['lista'] === ['precio', 'costo']);
+prueba('«valor» no es sensible en el núcleo (es una medición en telemetría): lo declara cada módulo', !in_array('valor', Nucleo\SENSIBLES_NUCLEO['datos.costos'], true));
+prueba('Ver como: «u:ana» y «p:panol;r:CI;a:EMP-1» (claves desconocidas y vacías se ignoran)', Nucleo\ver_como_spec('u:ana') === ['u' => 'ana']
+    && Nucleo\ver_como_spec(' p:panol ; r:CI;a:EMP-1;x:1;u:') === ['p' => 'panol', 'r' => 'CI', 'a' => 'EMP-1']);
+$stk = json_decode((string) file_get_contents("$N/modulos/stock/modulo.json"), true);
+prueba('el pañol declara «valor» como costo solo para sus rutas', in_array('valor', $stk['sensibles']['datos.costos'] ?? [], true));
+
 echo "\n" . ($mal ? "✘ $mal fallas, $ok correctas" : "✔ $ok pruebas correctas") . "\n";
 exit($mal ? 1 : 0);

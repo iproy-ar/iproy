@@ -18,6 +18,7 @@
     'en-espera': ['en-ejecucion', 'aceptada', 'anulada'], finalizada: ['conformada', 'en-ejecucion'] };
 
   Nucleo.tablero(async (el) => {
+    if (!puede('pim.usar')) { el.remove(); return; }
     const c = async (q) => (await pim('GET', 'Task?' + q + '&_summary=count')).cuerpo.total;
     const [total, abiertas, urg, ejec, fin] = await Promise.all([c(''), c('status=requested,received,accepted,ready,in-progress,on-hold'),
       c('priority=stat,asap&status=requested,received,accepted,ready,in-progress'), c('status=in-progress'), c('status=completed')]);
@@ -29,20 +30,54 @@
     el.querySelectorAll('.kpi').forEach((k) => { k.style.cursor = 'pointer'; k.onclick = () => Nucleo.ir('ordenes'); });
   }, { id: 'pim.ordenes', titulo: 'Órdenes de trabajo' });
 
+  // 1.8.1 (parte 10): «Órdenes» con la forma de filtrar del sistema anterior — tarjetas por estado que filtran (con su cantidad), barra
+  // fija con período, estado, prioridad, empresa y búsqueda, contador, Limpiar, Excel y Actualizar; filtros memorizados.
+  const GRUPOS_E = [['Pendiente', '#546e7a', 'ordenes', ['solicitada']], ['Revisión', '#6a1b9a', 'filtro', ['en-revision']], ['En Proceso', '#1565c0', 'reloj', ['asignada', 'aceptada', 'lista', 'en-ejecucion']],
+    ['Atención', '#ef6c00', 'alarmas', ['en-espera']], ['Finalizado', '#2e7d32', 'ok', ['finalizada', 'conformada']], ['Denegado', '#b71c1c', 'candado', ['rechazada', 'anulada']]];
+  const ABIERTAS = 'requested,received,accepted,ready,in-progress,on-hold';
+  const numCorto = (n) => String(n || '').replace(/^.*?-0*(\d+)$/, '$1');
   Nucleo.pestana({ id: 'ordenes', titulo: 'Órdenes', orden: 10, cap: 'pim.usar', render: async (el) => {
-    el.innerHTML = `<div class="tarjeta"><div class="filtros"><div style="min-width:200px"><label>Estado</label><select id="oEst"><option value="">Abiertas</option>
-      ${Object.keys(SIG).concat(['conformada', 'rechazada', 'anulada']).map((e) => `<option value="${e}">${h(ESTADO_TXT[e] || e)}</option>`).join('')}<option value="*">Todas</option></select></div></div><div id="oLista"></div></div>`;
-    const cargar = async () => {
-      const e = document.getElementById('oEst').value;
-      const q = e === '' ? 'status=requested,received,accepted,ready,in-progress,on-hold' : e === '*' ? '' : 'business-status=' + e;
-      const b = (await pim('GET', 'Task?' + q + '&_count=100&_sort=-authored-on')).cuerpo;
-      const l = (b.entry || []).map((x) => x.resource);
-      document.getElementById('oLista').innerHTML = tabla([{ t: 'Número', v: (t) => t.identifier?.[0]?.value || t.id }, { t: 'Estado', html: true, v: (t) => etEstado(est(t)) },
-        { t: 'Prioridad', html: true, v: (t) => prio(t.priority) }, { t: 'Activo', v: (t) => t.focus?.display || '' }, { t: 'Responsable', v: (t) => t.owner?.display || '' },
-        { t: 'Descripción', v: (t) => (t.description || '').slice(0, 90) }, { t: 'Alta', v: (t) => fecha(t.authoredOn) }], l, detalle);
-    };
-    document.getElementById('oEst').onchange = cargar; await cargar();
+    el.innerHTML = '<div class="sab"><div id="oK"></div><div id="oMsg"></div><div class="tarjeta"><div id="oLista"><p class="mini">Cargando…</p></div><div id="oMas" style="text-align:center"></div></div></div>';
+    const raiz = el.firstElementChild; let filas = [], total = 0, cargando = false, orgs = [];
+    const fb = Nucleo.filtros(raiz, { clave: 'ordenes', titulo: 'Órdenes de trabajo', icono: 'ordenes', sub: '— órdenes', periodo: { dias: 90, opciones: [7, 30, 90, 365, 0] },
+      selects: [{ id: 'estado', t: 'Estado', vacio: 'Todos los estados', def: 'abiertas', op: [['abiertas', 'Abiertas (sin cerrar)'], ...Object.entries(ESTADO_TXT)] },
+        { id: 'prio', t: 'Prioridad', vacio: 'Toda prioridad', op: Object.entries(PRIO).map(([k, v]) => [k, v[1]]) },
+        { id: 'org', t: 'Empresa o área', vacio: 'Empresa o área', op: [] }],
+      buscar: { ph: 'Buscar número, activo, servicio, detalle…' }, excel: () => excel(), actualizar: () => cargar(), alCambiar: (F, que) => (que === 'q' ? pintar() : cargar()) });
+    const F = fb.F;
+    const cond = (sinEstado) => { const p = []; if (F.desde) p.push('authored-on=ge' + F.desde); if (F.hasta) p.push('authored-on=le' + F.hasta);
+      if (F.prio) p.push('priority=' + F.prio); if (F.org) p.push('owner=Organization/' + encodeURIComponent(F.org));
+      if (!sinEstado) { if (F.estado === 'abiertas') p.push('status=' + ABIERTAS); else if (F.estado?.startsWith('g:')) p.push('business-status=' + GRUPOS_E.find((g) => g[0] === F.estado.slice(2))[3].join(',')); else if (F.estado) p.push('business-status=' + F.estado); }
+      return p.join('&'); };
+    const contar = async () => { const b = cond(true); const n = await Promise.all(GRUPOS_E.map(([, , , es]) => pim('GET', `Task?${b}${b ? '&' : ''}business-status=${es.join(',')}&_summary=count`).then((r) => r.cuerpo.total).catch(() => null)));
+      const tot = n.reduce((a, x) => a + (x || 0), 0); const ab = await pim('GET', `Task?${b}${b ? '&' : ''}status=${ABIERTAS}&_summary=count`).then((r) => r.cuerpo.total).catch(() => null);
+      document.getElementById('oK').innerHTML = kpis([...GRUPOS_E.map(([g, color, icono], i) => ({ t: g, n: n[i] ?? '—', k: 'g:' + g, color, icono, activo: F.estado === 'g:' + g })),
+        { t: 'Abiertas', n: ab ?? '—', k: 'abiertas', color: '#fb8c00', icono: 'reloj', activo: F.estado === 'abiertas', sub: 'sin cerrar' }, { t: 'Total', n: tot, k: '', color: '#37474f', icono: 'ordenes', activo: !F.estado }]);
+      Nucleo.alClicKpi(document.getElementById('oK'), (k) => fb.poner({ estado: F.estado === k && k ? '' : k }, true)); };
+    async function cargar(mas = false) {
+      if (cargando) return; cargando = true; const m = document.getElementById('oMsg'); m.innerHTML = '';
+      try {
+        if (!mas) { document.getElementById('oLista').innerHTML = '<div class="cargando-g"><i></i><span>Cargando órdenes…</span></div>'; contar().catch(() => {}); }
+        const c = cond(); const b = (await pim('GET', `Task?${c}${c ? '&' : ''}_count=100&_offset=${mas ? filas.length : 0}&_sort=-authored-on`)).cuerpo;
+        const l = (b.entry || []).map((x) => x.resource); filas = mas ? filas.concat(l) : l; total = b.total ?? filas.length; pintar();
+      } catch (x) { aviso(m, 'mal', x.message); } finally { cargando = false; }
+    }
+    const texto = (t) => [t.identifier?.[0]?.value, ESTADO_TXT[est(t)], t.focus?.display, t.location?.display, t.owner?.display, t.description, t.code?.text].filter(Boolean).join(' ');
+    const vistas = () => filas.filter((t) => Nucleo.coincide(texto(t), F.q));
+    const COLS = [{ t: 'Número', html: true, v: (t) => `<b class="nord">${h(numCorto(t.identifier?.[0]?.value) || t.id)}</b>` }, { t: 'Alta', v: (t) => fecha(t.authoredOn) },
+      { t: 'Estado', html: true, v: (t) => etEstado(est(t)) }, { t: 'Prioridad', html: true, v: (t) => prio(t.priority) }, { t: 'Activo', v: (t) => t.focus?.display || t.code?.text || '' },
+      { t: 'Servicio', v: (t) => t.location?.display || '' }, { t: 'Responsable', v: (t) => t.owner?.display || '' }, { t: 'Descripción', v: (t) => (t.description || '').slice(0, 90) }];
+    function pintar() {
+      const l = vistas(); fb.contador(F.q ? l.length : total, F.q ? `de ${filas.length} cargadas` : (total === 1 ? 'orden' : 'órdenes')); fb.sub(`— ${Number(total).toLocaleString('es-AR')} órdenes en el filtro`);
+      document.getElementById('oLista').innerHTML = l.length ? tabla(COLS, l, detalle) : `<div class="vacio-g">${Nucleo.icono('ordenes')}<b>No hay órdenes en este filtro</b><span>Probá con otro período o tocá «Limpiar».</span></div>`;
+      const om = document.getElementById('oMas'); om.innerHTML = filas.length < total ? `<button class="b sec" id="oMasB" style="margin-top:10px">Mostrar más (${filas.length} de ${total.toLocaleString('es-AR')})</button>` : '';
+      if (om.firstChild) document.getElementById('oMasB').onclick = () => cargar(true);
+    }
+    function excel() { Nucleo.csv('ordenes-' + new Date().toISOString().slice(0, 10), COLS.map((c) => ({ t: c.t, v: (t) => c.t === 'Número' ? (t.identifier?.[0]?.value || t.id) : c.t === 'Estado' ? ESTADO_TXT[est(t)] || est(t) : c.t === 'Prioridad' ? (PRIO[t.priority] || [0, t.priority])[1] : c.t === 'Descripción' ? t.description || '' : c.v(t) })), vistas()); }
+    organizaciones0().then((o) => { orgs = o; fb.opciones('org', orgs); }).catch(() => {});
+    await cargar();
   } });
+  async function organizaciones0() { const l = ((await pim('GET', 'Organization?_count=300')).cuerpo.entry || []).map((x) => x.resource); return l.map((o) => [o.id, o.name || o.id]).sort((a, b) => a[1].localeCompare(b[1])); }
   async function detalle(t0) {
     const t = (await pim('GET', 'Task/' + t0.id)).cuerpo; const e = est(t);
     const p = panel('Orden ' + (t.identifier?.[0]?.value || t.id), `<dl><dt>Estado</dt><dd>${etEstado(e)}${t.statusReason?.text ? ' · ' + h(t.statusReason.text) : ''}</dd><dt>Prioridad</dt><dd>${prio(t.priority)}</dd>
@@ -68,7 +103,8 @@
   const NS = 'https://iproy.com.ar/fhir';
   const nombreDe = (d) => d.deviceName?.[0]?.name || d.modelNumber || d.id;
   const codigoDe = (d) => (d.identifier || []).find((i) => (i.system || '').endsWith('/sid/activo'))?.value || d.identifier?.[0]?.value || '';
-  async function activos(n = 500) { return ((await pim('GET', 'Device?_count=' + n)).cuerpo.entry || []).map((x) => x.resource); }
+  const todoPim = async (ruta, tope = 20000) => { const o = []; for (let off = 0; ;) { const b = (await pim('GET', `${ruta}${ruta.includes('?') ? '&' : '?'}_count=200&_offset=${off}`)).cuerpo; const e = (b.entry || []).map((x) => x.resource); o.push(...e); off += e.length; if (!e.length || o.length >= (b.total ?? 0) || o.length >= tope) return o; } };   // 1.8.1: el servidor entrega 200 por página
+  async function activos() { return todoPim('Device'); }
   /** Opciones de activo para elegir: «Nombre · código · ubicación» (quien pide no conoce los códigos de inventario). */
   async function opcionesActivo() {
     // 1.7.0: marca, modelo y número de serie van en el texto, así el buscador de la lista también encuentra por ellos
@@ -182,10 +218,7 @@
   function buscable(raiz) {
     raiz.querySelectorAll('.inv-busc').forEach((b) => {
       const q = b.querySelector('input[type=search]'), s = b.querySelector('select'); if (!q || !s) return;
-      q.hidden = s.options.length < 14;
-      q.oninput = () => { const t = q.value.trim().toLowerCase(); let pri = null;
-        [...s.options].forEach((o) => { const ok = !t || !o.value || (o.dataset.r || '').includes(t) || o.text.toLowerCase().includes(t); o.hidden = !ok; if (ok && o.value && !pri) pri = o; });
-        if (t && pri && (s.selectedOptions[0]?.hidden || !s.value)) { s.value = pri.value; s.dispatchEvent(new Event('change')); } };
+      q.hidden = s.options.length < 14; if (!q.hidden) Nucleo.combo(s, q);   // 1.8.1: buscador con autocompletar
     });
   }
   /** Selector de ubicación con «＋ Nueva ubicación» en el lugar: la crea dentro de la elegida y la deja elegida. */

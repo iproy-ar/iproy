@@ -37,8 +37,10 @@ $id = 'consola-local';
 $kf = "$D/consola/clave.pem";
 if (!is_file($kf)) {
     @mkdir("$D/consola", 0700, true);
-    $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']) ?: salir(500, 'No se pudo crear la clave de la Consola (openssl)');
-    openssl_pkey_export($k, $pem); file_put_contents($kf, $pem, LOCK_EX); @chmod($kf, 0600);
+    // 1.8.1: con la configuración mínima de iProy (sin depender del openssl.cnf del equipo)
+    $oc = ['config' => $RAIZ . '/app/nucleo/lib/openssl-iproy.cnf']; $oe = ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1', 'private_key_bits' => 384];
+    $k = openssl_pkey_new($oe + $oc) ?: openssl_pkey_new($oe) ?: salir(500, 'No se pudo crear la clave de la Consola (openssl)');
+    openssl_pkey_export($k, $pem, null, $oc) || openssl_pkey_export($k, $pem); file_put_contents($kf, $pem, LOCK_EX); @chmod($kf, 0600);
 }
 $priv = openssl_pkey_get_private((string) file_get_contents($kf)) ?: salir(500, 'Clave de la Consola ilegible');
 $det = openssl_pkey_get_details($priv);

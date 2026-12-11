@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 use Nucleo\Fallo;
-use function Modulos\Paneles\{paneles, guardar_panel, vista_panel, serie, resumen, portada, panel_visible, curvas, eventos, informe, guardar_area, vista_area, areas_idx, exportar_paquete, importar_paquete, opciones};
+use function Modulos\Paneles\{paneles, guardar_panel, vista_panel, serie, resumen, portada, panel_visible, curvas, eventos, informe, guardar_area, vista_area, areas_idx, exportar_paquete, importar_paquete, opciones, analisis, registros, equipos_panel};
 use function Nucleo\{fila, filas, q, asentar, puede};
 
 $panel = fn(int $id) => fila('SELECT * FROM pan_panel WHERE id = ?', [$id]) ?? throw new Fallo(404, 'No existe ese panel');
@@ -19,6 +19,10 @@ return [
     // varias señales del panel a la vez: ?p=CÓDIGO|PUNTO,…&horas=24 (o desde/hasta)
     ['GET', '/curvas/{id}', 'paneles.ver', fn(array $c) => curvas((int) $c['params']['id'], $c['query'], $c['usuario'], $c['cfg'])],
     ['GET', '/eventos/{id}', 'paneles.ver', fn(array $c) => eventos((int) $c['params']['id'], $c['query'], $c['usuario'])],
+    // 2.1.0 · vistas comunes de cada panel: estadística, tramos fuera de rango y huecos; registros guardados por páginas; equipos y su conexión
+    ['GET', '/analisis/{id}', 'paneles.ver', fn(array $c) => analisis((int) $c['params']['id'], $c['query'], $c['usuario'], $c['cfg'])],
+    ['GET', '/registros/{id}', 'paneles.ver', fn(array $c) => registros((int) $c['params']['id'], $c['query'], $c['usuario'], $c['cfg'])],
+    ['GET', '/equipos/{id}', 'paneles.ver', fn(array $c) => equipos_panel((int) $c['params']['id'], $c['usuario'], $c['cfg'], puede('paneles.configurar', $c['usuario']))],
     ['GET', '/informe/{id}', 'paneles.ver', fn(array $c) => informe((int) $c['params']['id'], $c['query'], $c['usuario'], $c['cfg'])],
     // señales que ya enviaron algún valor: de acá se eligen para armar un panel
     ['GET', '/puntos', 'paneles.configurar', fn(array $c) => ['puntos' => filas('SELECT activo_id, punto, activo codigo, nombre, valor, unidad, ts, alarma, etiqueta FROM pan_punto ORDER BY nombre, punto')]],
@@ -40,6 +44,9 @@ return [
     }],
     // áreas y sus permisos (en la interfaz, desde Configuración › Paneles IoT)
     ['GET', '/areas', 'paneles.configurar', fn(array $c) => ['areas' => array_map(fn($a) => vista_area($a, true) + ['paneles' => (int) \Nucleo\valor('SELECT COUNT(*) FROM pan_panel WHERE area_id = ?', [$a['id']])], array_values(areas_idx(true))), 'opciones' => opciones()]],
+    // 2.2.0: la misma información como matriz perfil × área (Configuración › Paneles IoT › Permisos por perfil)
+    ['GET', '/permisos', 'paneles.configurar', fn(array $c) => \Modulos\Paneles\permisos_matriz()],
+    ['PUT', '/permisos', 'paneles.configurar', fn(array $c) => \Modulos\Paneles\permisos_guardar((array) $c['cuerpo'], (array) $c['usuario'])],
     ['POST', '/areas', 'paneles.configurar', fn(array $c) => ['_http' => 201, 'area' => vista_area($area(guardar_area(null, $c['cuerpo'], (array) $c['usuario'])), true)]],
     ['PUT', '/areas/{id}', 'paneles.configurar', function (array $c) use ($area) {
         $id = (int) $c['params']['id']; $a = $area($id);

@@ -31,6 +31,7 @@
  *             PUT /api/catalogos/{k}/{codigo} {texto, sigla, orden, activo}   listas desplegables editables (1.6.0)
  *  actualiz.  GET /api/actualizacion · POST /api/actualizacion/{buscar|bajar|subir|aplicar|volver} · DELETE /api/actualizacion/paquete
  *             PUT /api/actualizacion/config {revisar_auto}   versión nueva sobre lo instalado (1.7.0; lib/actualizacion.php)
+ *             POST /api/actualizacion/{revisar|permiso}   1.8.1: permisos antes de actualizar y pedido de los que faltan (UAC / pkexec)
  *  módulos    /api/m/{modulo}/{ruta}          rutas propias de cada módulo (rutas.php)
  *  internas   POST /api/nucleo/{arranque|tick|usuario}   solo el lanzador (127.0.0.1 + token del worker)
  */
@@ -66,6 +67,8 @@ try {
     if ($es('GET', 'colmena', 'identidad')) { if (modo_red() === 'aislado') throw new Fallo(503, 'Este nodo está aislado de la colmena'); responder(200, identidad_publica()); }
     if ($es('GET', 'apariencia')) responder(200, ['ok' => true] + apariencia_publica());
     if ($es('GET', 'apariencia', 'imagen', '*')) servir_imagen($p[2]);
+    // 1.8.1 (parte 13): hoja pública de un módulo, la que abre un código QR impreso (p. ej. un pedido de insumos): clave de 32 hexadecimales, solo lectura
+    if ($es('GET', 'hoja', '*', '*')) servir_hoja($p[1], $p[2]);
     if ($es('POST', 'colmena', 'sobre')) {
         // 1.7.0 (malla): fuera del modo «malla» nada entra directo a este equipo (solo lo que el nodo va a buscar al hub central)
         if (modo_red() !== 'malla') throw new Fallo(503, modo_red() === 'aislado' ? 'Este nodo está aislado de la colmena' : 'Este nodo solo recibe por el hub central');
@@ -91,12 +94,19 @@ try {
     if ($es('DELETE', 'sesion')) { salir(); responder(200, ['ok' => true]); }
     if ($es('GET', 'sesion')) {
         if (!$u) responder(200, ['ok' => false, 'producto' => producto()['nombre'], 'nodo' => nodo()]);
-        $caps = array_keys(array_filter(capacidades(), fn($roles, $cap) => puede($cap, $u), ARRAY_FILTER_USE_BOTH));
+        $caps = capacidades_de($u);
+        // 1.8.1: perfil, datos sensibles ocultos y, en «Ver como», quién mira y a quién
+        $pf = perfil_usuario($u); $vc = null;
+        if (isset($u['_ver_como'])) {
+            $vc = ['real' => $u['_real'], 'objetivo' => $u['_ver_como']];
+            if ($es('GET', 'sesion')) asentar('usuario.ver_como', $u['_ver_como'], $u['usuario'], $u['_real']['usuario']);
+        }
         $ui = [];
-        foreach (activos() as $x) if (!empty($x['ui']['script'])) $ui[] = ['modulo' => $x['id'], 'version' => $x['version'], 'orden' => (int) ($x['ui']['orden'] ?? 50)];
+        foreach (activos() as $x) if (!empty($x['ui']['script'])) $ui[] = ['modulo' => $x['id'], 'version' => $x['version'] . '.' . (@hash_file('crc32b', $x['dir'] . '/' . $x['ui']['script']) ?: '0'), 'orden' => (int) ($x['ui']['orden'] ?? 50)] + (!empty($x['plugin']) ? ['plugin' => true] + (isset($x['ui']['grupo']) ? ['grupo' => $x['ui']['grupo']] : []) : []);
         usort($ui, fn($a, $b) => $a['orden'] <=> $b['orden']);
         responder(200, ['ok' => true, 'usuario' => array_intersect_key($u, array_flip(['usuario', 'nombre', 'rol', 'organizacion'])), 'rol_pim' => rol_pim($u['rol']), 'cambiar_clave' => (bool) (int) ($u['cambiar_clave'] ?? 0),
-            'capacidades' => $caps, 'ui' => $ui, 'producto' => producto(), 'nodo' => nodo(), 'roles' => ROLES]);
+            'capacidades' => $caps, 'exclusivas' => exclusivas(), 'ui' => $ui, 'producto' => producto(), 'nodo' => nodo(), 'roles' => ROLES,
+            'perfil' => $pf ? ['id' => $pf['id'], 'nombre' => $pf['nombre']] : null, 'ocultos' => ocultos($u), 'ver_como' => $vc]);
     }
     if ($es('POST', 'sesion', 'clave')) {
         $yo = exigir('pim.usar') + ['usuario' => ''];
@@ -138,6 +148,12 @@ try {
         enviar_correo($para, producto()['nombre'] . ' · prueba de correo', "Si te llegó este mensaje, el nodo " . nodo()['id'] . " puede enviar enlaces de recuperación de contraseña.\n");
         asentar('config.correo_prueba', ['ok' => true]); responder(200, ['ok' => true]);
     }
+    // 1.8.1: Configuración › Empresas (directorio PIM + rubro, orden y notas del núcleo + áreas de auditoría)
+    if ($es('GET', 'empresas')) responder(200, ['ok' => true, 'empresas' => empresas_corta()]);
+    if ($es('GET', 'config', 'empresas')) { exigir_config(); responder(200, ['ok' => true] + empresas_lista()); }
+    if ($es('GET', 'config', 'empresas', 'historial')) { exigir_config(); responder(200, ['ok' => true, 'historial' => empresas_historial((string) ($_GET['codigo'] ?? ''))]); }
+    if ($es('POST', 'config', 'empresas')) { $ua = exigir_config(); responder(201, ['ok' => true] + empresa_guardar(cuerpo(), true, $ua)); }
+    if ($es('PUT', 'config', 'empresas', '*')) { $ua = exigir_config(); responder(200, ['ok' => true] + empresa_guardar(['codigo' => rawurldecode($p[2])] + cuerpo(), false, $ua)); }
     if ($es('GET', 'config', 'apariencia')) { exigir_config(); responder(200, ['ok' => true, 'apariencia' => apariencia(), 'publica' => apariencia_publica(), 'temas' => array_values(array_filter(FONDOS))]); }
     if ($es('PUT', 'config', 'apariencia')) {
         exigir_config(); $d = cuerpo(); $cambio = [];
@@ -145,6 +161,7 @@ try {
         foreach (['fondo_login', 'fondo_tablero'] as $k) if (array_key_exists($k, $d)) $cambio[$k] = validar_fondo((string) $d[$k]);
         if (isset($d['opacidad'])) $cambio['opacidad'] = max(40, min(100, (int) $d['opacidad']));
         if (isset($d['saludo'])) $cambio['saludo'] = (bool) $d['saludo'];
+        if (array_key_exists('colores', $d)) $cambio['colores'] = validar_colores($d['colores']);
         if (isset($d['vista'])) { if (!in_array($d['vista'], VISTAS, true)) throw new Fallo(422, 'vista: widgets | menu'); $cambio['vista'] = $d['vista']; }
         if (array_key_exists('logo', $d) && $d['logo'] === '') { borrar_imagen(apariencia()['logo']); $cambio['logo'] = ''; }
         if (isset($d['widgets']) && is_array($d['widgets'])) {
@@ -176,7 +193,10 @@ try {
     }
     if ($es('DELETE', 'actualizacion', 'paquete')) { exigir_config(); act_descartar(); responder(200, ['ok' => true] + act_estado()); }
     if ($es('POST', 'actualizacion', 'aplicar')) { $ua = exigir_config(); responder(202, ['ok' => true] + act_aplicar(cuerpo(), $ua)); }
-    if ($es('POST', 'actualizacion', 'volver')) { $ua = exigir_config(); responder(202, ['ok' => true] + act_volver($ua)); }
+    if ($es('POST', 'actualizacion', 'volver')) { $ua = exigir_config(); responder(202, ['ok' => true] + act_volver($ua, !empty(cuerpo()['elevar']))); }
+    // 1.8.1: revisar permisos antes de tocar nada y pedir los que falten desde la misma pantalla
+    if ($es('POST', 'actualizacion', 'revisar')) { exigir_config(); responder(200, ['ok' => true, 'revision' => act_revisar(!empty(cuerpo()['red']))] + act_estado()); }
+    if ($es('POST', 'actualizacion', 'permiso')) { exigir_config(); $r = act_pedir_permiso(); asentar('actualizacion.permiso', ['como' => $r['como']], null, null); responder(202, ['ok' => true, 'permiso' => $r]); }
     if ($es('PUT', 'actualizacion', 'config')) {
         exigir_config(); $cf = act_config();
         if (array_key_exists('revisar_auto', cuerpo())) $cf['revisar_auto'] = (bool) $c('revisar_auto');
@@ -195,6 +215,11 @@ try {
         exigir('modulos.admin'); activar_modulo($p[1], $p[2] === 'activar');
         responder(200, ['ok' => true] + arrancar());
     }
+    // 1.8.1 (parte 14): plugins = módulos que llegan en un .zip y viven en data/plugins/ (solo el administrador)
+    if ($es('GET', 'plugins')) { exigir('modulos.admin'); responder(200, ['ok' => true] + plug_lista()); }
+    if ($es('POST', 'plugins', 'revisar')) { exigir('modulos.admin'); responder(200, ['ok' => true, 'revision' => plug_recibir((string) ($_GET['nombre'] ?? 'plugin.zip'))]); }
+    if ($es('POST', 'plugins', 'instalar')) { exigir('modulos.admin'); responder(201, ['ok' => true] + plug_instalar((string) $c('sha256', ''), cuerpo(), $u)); }
+    if ($es('DELETE', 'plugins', '*')) { exigir('modulos.admin'); plug_quitar($p[1]); responder(200, ['ok' => true] + plug_lista()); }
     if ($es('GET', 'modulos', '*', 'config')) { exigir('modulos.admin'); responder(200, ['ok' => true, 'config' => cfg_modulo($p[1])]); }
     if ($es('PUT', 'modulos', '*', 'config')) {
         exigir('modulos.admin'); $cf = cuerpo()['config'] ?? throw new Fallo(422, 'Falta «config»');
@@ -220,7 +245,12 @@ try {
     }
 
     // ---------------------------------------------------------------- usuarios
-    if ($es('GET', 'usuarios')) { exigir('usuarios.admin'); responder(200, ['ok' => true, 'usuarios' => filas('SELECT usuario, nombre, rol, organizacion, email, activo, cambiar_clave, ultimo_ingreso, creado, cap_extra, cap_bloqueadas FROM nucleo_usuario ORDER BY usuario'), 'roles' => ROLES]); }
+    if ($es('GET', 'usuarios')) { exigir('usuarios.admin'); responder(200, ['ok' => true] + usuarios_lista()); }
+    // 1.8.1: «Ver como» (solo el administrador real; la app arma la cabecera X-Ver-Como con esto)
+    if ($es('GET', 'ver-como', 'opciones')) {
+        if (($u['_real'] ?? null) === null && $u['rol'] !== 'AD') throw new Fallo(403, '«Ver como» es solo del administrador del nodo');
+        responder(200, ['ok' => true] + ver_como_opciones());
+    }
     if ($es('POST', 'usuarios')) { exigir('usuarios.admin'); responder(201, ['ok' => true, 'usuario' => guardar_usuario(cuerpo(), true)]); }
     if ($es('PUT', 'usuarios', '*')) { exigir('usuarios.admin'); responder(200, ['ok' => true, 'usuario' => guardar_usuario(['usuario' => $p[1]] + cuerpo(), false)]); }
     if ($es('POST', 'usuarios', '*', 'clave-temporal')) responder(200, ['ok' => true] + clave_temporal($p[1]));

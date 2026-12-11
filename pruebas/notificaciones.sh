@@ -160,4 +160,13 @@ ver "borrar una regla" "$(A POST "m/notificaciones/reglas/$RP/borrar" '{}')" '"b
 ver "regla inexistente → 404" "$(A POST "m/notificaciones/reglas/$RP/probar" '{}')" 'No existe'
 ver "altas y bajas en el diario" "$(A GET 'proc/diario?n=80')" 'aviso.regla.baja'
 
+echo "1.1.0 · pedidos de insumos como fuente de avisos"
+ver "la fuente «Pedido de insumos» está en la lista" "$(A GET m/notificaciones/fuentes | js "[f['nombre'] for f in d['fuentes'] if f['tema']=='stock/pedido']")" "['Pedido de insumos']"
+RS=$(regla "{\"nombre\":\"NTF-$S pedido\",\"tema\":\"stock/pedido\",\"condicion\":{\"estado\":[\"Solicitado\"]},\"canal\":\"correo\",\"destino\":\"compras@ejemplo.test\"}")
+ver "regla sobre pedidos: se guarda" "$RS" '"ok":true'
+RSI=$(printf '%s' "$RS" | js "d['regla']['id']")
+ver "estado que no existe → 422" "$(regla "{\"nombre\":\"NTF-$S x\",\"tema\":\"stock/pedido\",\"condicion\":{\"estado\":[\"Perdido\"]},\"canal\":\"correo\",\"destino\":\"a@ejemplo.test\"}")" 'inválido'
+ver "probar la regla arma el aviso del pedido" "$(A POST "m/notificaciones/reglas/$RSI/probar" '{}')" 'Pedido de insumos nuevo PED-EJEMPLO'
+A POST "m/notificaciones/reglas/$RSI/borrar" '{}' >/dev/null
+
 echo; echo "notificaciones: $OK bien, $MAL mal"; [[ $MAL -eq 0 ]]

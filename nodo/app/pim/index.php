@@ -8,6 +8,7 @@
  *   GET    /pim/r4/.well-known/smart-configuration       descubrimiento OAuth2 (público)
  *   GET    /pim/r4/{CodeSystem|ValueSet|ConceptMap|StructureDefinition|CapabilityStatement|OperationDefinition|SearchParameter}[/{id}]   guía PIM (público)
  *   GET    /pim/r4/Device/$refes · Device/{id}/$refes     datos mínimos del REFES (PIM-9; roles GM, RE, CI)
+ *   GET    /pim/r4/Device/$catalogo · Task/$resumen       lista compacta de lugares y equipos · indicadores agregados de órdenes (1.8.1, colmena)
  *   GET    /pim/declaracion                              Declaración de Integración PIM (JSON, público)
  *   POST   /pim/auth/token                               SMART Backend Services → access_token (5 min)
  *   GET    /pim/r4/{Tipo}?…  ·  POST /pim/r4/{Tipo}/_search   búsqueda
@@ -53,6 +54,8 @@ try {
     }
     if ($p[0] === 'Device' && ($p[1] ?? '') === '$refes' && $n === 2 && $metodo === 'GET') op_refes(null);
     if ($p[0] === 'Device' && ($p[2] ?? '') === '$refes' && $n === 3 && $metodo === 'GET') op_refes($p[1]);
+    if ($p[0] === 'Device' && ($p[1] ?? '') === '$catalogo' && $n === 2 && $metodo === 'GET') op_catalogo();   // 1.8.1: lista compacta para otro nodo
+    if ($p[0] === 'Task' && ($p[1] ?? '') === '$resumen' && $n === 2 && $metodo === 'GET') op_resumen();       // 1.8.1: indicadores agregados
 
     $tipo = $p[0];
     if (!isset(RECURSOS[$tipo])) responder(404, oo('not-supported', "Recurso no soportado: $tipo. Soportados: " . implode(', ', array_keys(RECURSOS))));

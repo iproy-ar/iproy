@@ -5,8 +5,8 @@ declare(strict_types=1);
 
 use Nucleo\Fallo;
 use function Modulos\Preventivos\{validar, generar, proyectar, importar_planes, orden_tareas, registrar_tareas, siguiente_no_vencida,
-    cronograma, crear_tarea, modificar_tarea, marcar_desde, alternar_semana, copiar_anio, marcar_lote, vista_semana, generar_semana, registrar_semana, cumplimiento, semana_de,
-    guardar_relevamiento, relevamiento, relevamientos, aprobar_relevamiento, rechazar_relevamiento, plantillas, guardar_plantilla, importar_tareas};
+    cronograma, mapa, crear_tarea, modificar_tarea, marcar_desde, alternar_semana, copiar_anio, marcar_lote, vista_semana, generar_semana, registrar_semana, cumplimiento, semana_de,
+    guardar_relevamiento, relevamiento, relevamientos, aprobar_relevamiento, rechazar_relevamiento, plantillas, guardar_plantilla, importar_tareas, iru_guardar, arbol_cambiar, arbol_historial};
 use function Nucleo\{filas, fila, q, pdo, asentar};
 
 return [
@@ -58,6 +58,11 @@ return [
     ['GET', '/pmp/semana', 'preventivos.ver', function (array $c) { [$y, $w] = semana_de(date('Y-m-d')); return vista_semana((int) ($c['query']['anio'] ?? $y), (int) ($c['query']['semana'] ?? $w), (array) $c['usuario']); }],
     ['POST', '/pmp/semana/generar', 'preventivos.editar', fn(array $c) => generar_semana((int) ($c['cuerpo']['anio'] ?? 0), (int) ($c['cuerpo']['semana'] ?? 0))],
     ['PUT', '/pmp/ordenes/{id}', 'preventivos.registrar', fn(array $c) => registrar_semana((int) $c['params']['id'], (array) ($c['cuerpo']['tareas'] ?? []), (array) $c['usuario'])],
+    ['GET', '/pmp/mapa', 'preventivos.ver', fn(array $c) => mapa((int) ($c['query']['anio'] ?? date('Y')))],   // 2.3.0: estado de cada semana (Mapa del año, Calendario, Indicadores, Lista, Realizados)
+    // 2.4.0: árbol editable (agregar, renombrar, mover, quitar ramas vacías) y criticidad por rama (IRU), como el SMP del sistema anterior
+    ['POST', '/pmp/arbol', 'preventivos.editar', fn(array $c) => arbol_cambiar($c['cuerpo'], (array) $c['usuario'])],
+    ['GET', '/pmp/arbol/historial', 'preventivos.editar', fn(array $c) => ['cambios' => arbol_historial()]],
+    ['PUT', '/pmp/iru', 'preventivos.editar', fn(array $c) => iru_guardar($c['cuerpo'], (array) $c['usuario'])],
     ['GET', '/pmp/cumplimiento', 'preventivos.ver', fn(array $c) => ['anio' => (int) ($c['query']['anio'] ?? date('Y')), 'semanas' => cumplimiento((int) ($c['query']['anio'] ?? date('Y')))]],
     ['POST', '/pmp/importar', 'preventivos.editar', fn(array $c) => importar_tareas((array) ($c['cuerpo']['filas'] ?? []), !empty($c['cuerpo']['simular']))],
     // relevamiento en recorrida: el operario (Gestor o Ejecutor) envía; el Gestor aprueba o rechaza

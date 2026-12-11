@@ -188,7 +188,8 @@ function borrar_widget(string $id, bool $conDatos): void {
 function perfiles(): array {
     $n = array_column(filas('SELECT perfil, COUNT(*) n FROM wid_usuario GROUP BY perfil'), 'n', 'perfil');
     return array_map(fn($p) => ['id' => $p['id'], 'nombre' => $p['nombre'], 'color' => $p['color'], 'descripcion' => $p['descripcion'], 'activo' => (int) $p['activo'],
-        'widgets' => json_decode((string) $p['widgets'], true) ?: [], 'usuarios' => (int) ($n[$p['id']] ?? 0)], filas('SELECT * FROM wid_perfil ORDER BY nombre'));
+        'widgets' => json_decode((string) $p['widgets'], true) ?: [], 'usuarios' => (int) ($n[$p['id']] ?? 0),
+        'cap_extra' => (string) ($p['cap_extra'] ?? ''), 'cap_bloqueadas' => (string) ($p['cap_bloqueadas'] ?? '')], filas('SELECT * FROM wid_perfil ORDER BY nombre'));
 }
 function guardar_perfil(?string $id, array $d, array $u): string {
     $nuevo = $id === null; $id = $nuevo ? id_valido($d['id'] ?? '', 'Id del perfil', true) : $id;   // admite guion medio: los perfiles del sistema anterior se llaman así (empresas-bio)
@@ -198,9 +199,15 @@ function guardar_perfil(?string $id, array $d, array $u): string {
     $w = array_key_exists('widgets', $d) ? array_values(array_unique(array_filter(array_map('strval', (array) $d['widgets']), fn($x) => (bool) preg_match('/^[a-z][a-z0-9_.-]{1,59}$/', $x)))) : (json_decode((string) ($ant['widgets'] ?? '[]'), true) ?: []);
     $f = ['nombre' => txt($d['nombre'] ?? ($ant['nombre'] ?? ''), 60, 'Nombre del perfil'), 'color' => color($d['color'] ?? ($ant['color'] ?? null), '#1e88e5'),
           'descripcion' => txt($d['descripcion'] ?? ($ant['descripcion'] ?? ''), 200, 'Descripción', false), 'activo' => isset($d['activo']) ? (int) (bool) $d['activo'] : (int) ($ant['activo'] ?? 1)];
-    q('INSERT INTO wid_perfil (id, nombre, color, descripcion, activo, widgets, modificado, modificado_por) VALUES (?,?,?,?,?,?,?,?)
-       ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), color = VALUES(color), descripcion = VALUES(descripcion), activo = VALUES(activo), widgets = VALUES(widgets), modificado = VALUES(modificado), modificado_por = VALUES(modificado_por)',
-      [$id, $f['nombre'], $f['color'], $f['descripcion'], $f['activo'], json_encode($w), ahora(), $u['usuario'] ?? '']);
+    // 1.1.0: capacidades que el perfil suma o quita al rol (las mismas reglas que los permisos propios de una persona)
+    $ce = array_key_exists('cap_extra', $d) ? \Nucleo\validar_caps($d['cap_extra'], true) : (string) ($ant['cap_extra'] ?? '');
+    $cb = array_key_exists('cap_bloqueadas', $d) ? \Nucleo\validar_caps($d['cap_bloqueadas'], false) : (string) ($ant['cap_bloqueadas'] ?? '');
+    q('INSERT INTO wid_perfil (id, nombre, color, descripcion, activo, widgets, cap_extra, cap_bloqueadas, modificado, modificado_por) VALUES (?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), color = VALUES(color), descripcion = VALUES(descripcion), activo = VALUES(activo), widgets = VALUES(widgets),
+         cap_extra = VALUES(cap_extra), cap_bloqueadas = VALUES(cap_bloqueadas), modificado = VALUES(modificado), modificado_por = VALUES(modificado_por)',
+      [$id, $f['nombre'], $f['color'], $f['descripcion'], $f['activo'], json_encode($w), $ce ?: null, $cb ?: null, ahora(), $u['usuario'] ?? '']);
+    $f += ['cap_extra' => $ce, 'cap_bloqueadas' => $cb];
+    unset($GLOBALS['nucleo_cache']['perfil']);
     asentar($nuevo ? 'widgets.perfil.alta' : 'widgets.perfil.cambio', $f + ['widgets' => count($w)], $id);
     return $id;
 }
@@ -223,8 +230,15 @@ function asignar_perfil(string $usuario, string $perfil, array $u): void {
 function perfil_de(string $usuario): ?string { $p = valor('SELECT perfil FROM wid_usuario WHERE usuario = ?', [$usuario]); return $p === null || $p === false ? null : (string) $p; }
 function visibles_de(array $u): ?array {
     if (($u['rol'] ?? '') === 'AD') return null;
+    // 1.8.1: solo el administrador ve todo; a los demás, lo que el administrador habilite en su perfil. Sin perfil (o con el perfil inactivo)
+    // no ven ningún acceso, salvo que el nodo diga «sin_perfil: rol» (Usuarios › Perfiles), que deja lo que permite el rol.
+    $sin = (\Nucleo\cfg_modulo('widgets')['sin_perfil'] ?? 'nada') === 'rol' ? null : [];
+    if (array_key_exists('_perfil', $u)) {   // «Ver como» por perfil
+        if ($u['_perfil'] === '') return $sin;
+        $p = fila('SELECT widgets, activo FROM wid_perfil WHERE id = ?', [(string) $u['_perfil']]);
+    } else
     $p = fila('SELECT p.widgets, p.activo FROM wid_usuario x JOIN wid_perfil p ON p.id = x.perfil WHERE x.usuario = ?', [(string) ($u['usuario'] ?? '')]);
-    if (!$p || !(int) $p['activo']) return null;
+    if (!$p || !(int) $p['activo']) return $sin;
     return json_decode((string) $p['widgets'], true) ?: [];
 }
 function catalogo(array $u): array {
@@ -233,7 +247,7 @@ function catalogo(array $u): array {
         if ($w['origen'] === 'definido' && (!(int) $w['activo'] || ($vis !== null && !in_array($w['id'], $vis, true)))) continue;   // lo que no ve, no viaja
         $ws[] = vista_widget($w);
     }
-    return ['grupos' => grupos(), 'widgets' => $ws, 'visibles' => $vis, 'configura' => puede('widgets.configurar', $u)];
+    return ['grupos' => grupos(), 'widgets' => $ws, 'visibles' => $vis, 'configura' => puede('widgets.configurar', $u), 'inicio_ocultos' => inicio_ocultos_de($u)];
 }
 /** El usuario puede usar ese widget creado: existe, está activo y entra en su perfil. */
 function widget_usable(string $id, array $u): array {
@@ -354,3 +368,5 @@ function importar(array $p, array $u, array $cfg): array {
     }
     return $hechos;
 }
+
+require_once __DIR__ . '/avisos.php';

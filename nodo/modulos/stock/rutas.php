@@ -6,9 +6,17 @@ declare(strict_types=1);
 
 use Nucleo\Fallo;
 use function Modulos\Stock\{alta_insumo, validar_insumo, insumo, mover, alta_proveedor, validar_proveedor, resumen, proximo_codigo,
-    analitica, tendencias, pedido, pedidos, crear_pedido, estado_pedido, plan_conteo, guardar_conteo, reporte, graficos, sugerencia_prioridad, enviar_pedido, planilla_pedido};
+    analitica, tendencias, pedido, pedidos, crear_pedido, estado_pedido, plan_conteo, guardar_conteo, reporte, graficos, sugerencia_prioridad, enviar_pedido, planilla_pedido, docx_pedido};
 use function Nucleo\{filas, fila, q, asentar};
 
+/** 1.8.1: sin «datos.costos» no se cargan precios (tampoco se ven); los procesos internos (conteo, recepción de pedidos) siguen usando el del insumo. */
+$sinPrecio = function (array $b): array {
+    if (\Nucleo\puede('datos.costos')) return $b;
+    $tiene = fn($v) => $v !== null && $v !== '';
+    if ($tiene($b['precio'] ?? null) || array_filter((array) ($b['lineas'] ?? []), fn($l) => is_array($l) && $tiene($l['precio'] ?? null)))
+        throw new Fallo(403, 'Tu perfil no ve costos: cargá el movimiento sin precio (lo completa quien tiene «datos.costos»)', 'datos-sensibles');
+    unset($b['precio']); return $b;
+};
 $SEL_MOV = 'SELECT m.*, i.codigo, i.descripcion, i.unidad, p.nombre AS proveedor FROM stock_movimiento m JOIN stock_insumo i ON i.id = m.insumo_id LEFT JOIN stock_proveedor p ON p.id = m.proveedor_id';
 
 return [
@@ -27,10 +35,10 @@ return [
         return ['insumo' => $i, 'movimientos' => filas("$SEL_MOV WHERE m.insumo_id = ? ORDER BY m.fecha DESC, m.id DESC LIMIT 100", [$i['id']])];
     }],
     ['GET', '/codigo', 'stock.ver', fn(array $c) => ['codigo' => proximo_codigo((string) ($c['query']['categoria'] ?? ''), (string) ($c['query']['subcategoria'] ?? ''))]],
-    ['POST', '/insumos', 'stock.editar', fn(array $c) => ['_http' => 201] + alta_insumo($c['cuerpo'])],
-    ['PUT', '/insumos/{id}', 'stock.editar', function (array $c) {
+    ['POST', '/insumos', 'stock.editar', fn(array $c) => ['_http' => 201] + alta_insumo($sinPrecio($c['cuerpo']))],
+    ['PUT', '/insumos/{id}', 'stock.editar', function (array $c) use ($sinPrecio) {
         $id = (int) $c['params']['id']; insumo($id) ?? throw new Fallo(404, 'No existe el insumo');
-        $f = validar_insumo($c['cuerpo'], false);
+        $f = validar_insumo($sinPrecio($c['cuerpo']), false);
         if ($f) q('UPDATE stock_insumo SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $id]);
         asentar('stock.insumo_modificado', $f, (string) (insumo($id)['codigo']));
         return ['insumo' => insumo($id)];
@@ -44,18 +52,23 @@ return [
         foreach (['desde' => '>=', 'hasta' => '<='] as $k => $op) if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($q[$k] ?? ''))) { $w[] = "m.fecha $op ?"; $a[] = $q[$k]; }
         return ['movimientos' => filas("$SEL_MOV" . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY m.fecha DESC, m.clave DESC, m.renglon LIMIT 1000', $a)];
     }],
-    ['POST', '/movimientos', 'stock.mover', fn(array $c) => ['_http' => 201] + mover($c['cuerpo'])],
+    ['POST', '/movimientos', 'stock.mover', fn(array $c) => ['_http' => 201] + mover($sinPrecio($c['cuerpo']))],
 
     // 1.2 · pañol: reposición, tendencias, pedidos, conteo cíclico y reportes
     ['GET', '/analitica', 'stock.ver', fn(array $c) => analitica($c['query'])],
     ['GET', '/tendencias', 'stock.ver', fn(array $c) => tendencias($c['query'])],
     ['GET', '/pedidos', 'stock.ver', fn(array $c) => ['pedidos' => pedidos($c['query'])]],
     ['GET', '/pedidos/sugerencia', 'stock.ver', fn(array $c) => ['sugerencia' => sugerencia_prioridad((string) ($c['query']['orden'] ?? ''), (string) ($c['query']['activo'] ?? ''))]],
-    ['GET', '/pedidos/{id}', 'stock.ver', fn(array $c) => ['pedido' => pedido((int) $c['params']['id']) ?? throw new Fallo(404, 'No existe el pedido')]],
+    ['GET', '/pedidos/{id}', 'stock.ver', fn(array $c) => ['pedido' => pedido((int) $c['params']['id'], true) ?? throw new Fallo(404, 'No existe el pedido')]],
     ['POST', '/pedidos', 'stock.mover', fn(array $c) => ['_http' => 201, 'pedido' => crear_pedido($c['cuerpo'])]],
     ['GET', '/pedidos/{id}/planilla', 'stock.ver', fn(array $c) => planilla_pedido((int) $c['params']['id'])],
+    ['GET', '/pedidos/{id}/docx', 'stock.ver', fn(array $c) => docx_pedido((int) $c['params']['id'])],   // 1.4.0: nota de pedido en Word con membrete
     ['POST', '/pedidos/{id}/enviar', 'stock.mover', fn(array $c) => enviar_pedido((int) $c['params']['id'], $c['cuerpo'])],
     ['POST', '/pedidos/{id}/estado', 'stock.mover', fn(array $c) => estado_pedido((int) $c['params']['id'], $c['cuerpo'])],
+    // 1.5.0 · Previsión de compras (plata: además de «stock.compras» hace falta ver costos)
+    ['GET', '/compras/plan', 'stock.compras', function (array $c) { \Nucleo\puede('datos.costos') || throw new Fallo(403, 'La previsión de compras trabaja con precios: tu perfil no ve costos', 'datos-sensibles'); return \Modulos\Stock\compras_plan($c['query']); }],
+    ['GET', '/compras/item', 'stock.compras', fn(array $c) => ['item' => \Modulos\Stock\compras_item((string) ($c['query']['codigo'] ?? ''))]],
+    ['PUT', '/compras/parametros', 'stock.editar', fn(array $c) => ['parametros' => \Modulos\Stock\cp_guardar_parametros($c['cuerpo'])]],
     ['GET', '/conteo', 'stock.ver', fn(array $c) => plan_conteo($c['query'])],
     ['POST', '/conteo', 'stock.mover', fn(array $c) => ['_http' => 201] + guardar_conteo($c['cuerpo'], \Nucleo\puede('stock.editar'))],
     ['GET', '/reportes/graficos', 'stock.ver', fn(array $c) => graficos($c['query'])],

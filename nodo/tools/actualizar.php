@@ -61,8 +61,10 @@ try {
             if (!$ant) $fin('No hay un código anterior guardado');
             $bk = $ant[0]; $desc = "$raiz.codigo-descartado-" . gmdate('Ymd-His'); mkdir($desc, 0755, true);
             $mov = json_decode((string) @file_get_contents("$bk/.movidos.json"), true) ?: array_values(array_diff(scandir($bk), ['.', '..', '.movidos.json']));
-            foreach ($mov as $n) if ($n !== '' && !str_contains($n, '/') && file_exists("$raiz/$n")) rename("$raiz/$n", "$desc/$n");   // lo que trajo la versión nueva
-            foreach (array_diff(scandir($bk), ['.', '..', '.movidos.json']) as $n) rename("$bk/$n", "$raiz/$n");                        // vuelve el código de antes
+            // 1.8.1: en Windows el rename puede fallar unos segundos después de detener el sistema: se reintenta y, si no, se avisa qué quedó
+            $mover = function (string $de, string $a): void { for ($i = 0; $i < 8; $i++) { if (@rename($de, $a)) return; clearstatcache(); usleep(300000 * ($i + 1)); } throw new \RuntimeException("No se pudo mover «" . basename($de) . "» (¿una ventana o programa usa esa carpeta?)"); };
+            foreach ($mov as $n) if ($n !== '' && !str_contains($n, '/') && file_exists("$raiz/$n")) $mover("$raiz/$n", "$desc/$n");   // lo que trajo la versión nueva
+            foreach (array_diff(scandir($bk), ['.', '..', '.movidos.json']) as $n) $mover("$bk/$n", "$raiz/$n");                        // vuelve el código de antes
             @unlink("$bk/.movidos.json"); @rmdir($bk);
             echo "✔ Código anterior en su lugar. Lo que se sacó quedó en $desc\n";
             break;

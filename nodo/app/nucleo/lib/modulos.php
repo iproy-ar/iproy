@@ -26,8 +26,11 @@ function dir_modulos(): string { return raiz() . '/modulos'; }
 function manifiestos(): array {
     if (isset($GLOBALS['nucleo_cache']['man'])) return $GLOBALS['nucleo_cache']['man'];
     $m = [];
-    foreach (glob(dir_modulos() . '/*/modulo.json') ?: [] as $f) {
-        $dir = dirname($f); $id = basename($dir);
+    // 1.8.1 (parte 14): además de los módulos de fábrica (modulos/), los plugins instalados en data/plugins/. Si un id se repite manda el de fábrica.
+    $fab = glob(dir_modulos() . '/*/modulo.json') ?: []; $plug = glob(dir_plugins() . '/*/modulo.json') ?: [];
+    foreach ([...$fab, ...$plug] as $n => $f) {
+        $dir = dirname($f); $id = basename($dir); $esPlugin = $n >= count($fab);
+        if ($esPlugin && isset($m[$id])) continue;
         $j = json_decode((string) file_get_contents($f), true);
         $err = [];
         if (!is_array($j)) { $m[$id] = ['id' => $id, 'dir' => $dir, 'errores' => ['modulo.json no es JSON válido']]; continue; }
@@ -44,6 +47,7 @@ function manifiestos(): array {
         foreach ((array) ($j['suscribe'] ?? []) as $tema => $a) if (!is_file("$dir/$a")) $err[] = "falta el manejador $a de «{$tema}»";
         $j += ['nombre' => $id, 'descripcion' => '', 'requiere' => [], 'capacidades' => [], 'tareas' => [], 'suscribe' => [], 'config_defecto' => [],
                'activo_por_defecto' => true, 'estabilidad' => 'pruebas', 'ui' => null];
+        if ($esPlugin) { $err = array_merge($err, plug_condiciones($j, $id)); $j['plugin'] = true; $j['activo_por_defecto'] = false; } else unset($j['plugin']);
         $j['dir'] = $dir; $j['errores'] = $err;
         $j['libre'] = in_array($j['licencia'], LICENCIAS_LIBRES, true);
         $m[$id] = $j;
@@ -184,4 +188,22 @@ function activar_modulo(string $id, bool $si): void {
       [$id, manifiestos()[$id]['version'] ?? '0.0.0', $si ? 1 : 0, $si ? 'pendiente' : 'desactivado']);
     asentar($si ? 'modulo.activado' : 'modulo.desactivado', [], $id);
     olvidar_cache();
+}
+
+/**
+ * 1.8.1 (parte 13): hoja pública de un módulo (sin sesión), la que abre un código QR. El módulo la declara con "hoja": "archivo.php" (devuelve
+ * fn(string $clave): ?string con el HTML completo; «%NONCE%» se cambia por el nonce del único script permitido). La clave son 32 hexadecimales al azar.
+ * Una clave que no existe tarda lo mismo que una que sí y responde 404 sin más datos.
+ */
+function servir_hoja(string $mod, string $clave): never {
+    $html = null;
+    if (preg_match('/^[a-z0-9_]{1,40}$/', $mod) && preg_match('/^[a-f0-9]{32}$/', $clave) && ($m = modulo($mod)) && !empty($m['hoja']) && preg_match('/^[a-z0-9_]+\.php$/', (string) $m['hoja']) && is_file($f = $m['dir'] . '/' . $m['hoja'])) {
+        incluir($m['id']); $fn = require $f; $html = is_callable($fn) ? $fn($clave) : null;
+    }
+    usleep(120000);
+    $n = base64_encode(random_bytes(12));
+    header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); header('X-Frame-Options: DENY');
+    header("Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-$n'; base-uri 'none'; form-action 'none'");
+    if ($html === null) { http_response_code(404); echo '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>No disponible</title><body style="font:16px system-ui,sans-serif;padding:24px;color:#1c2733"><h1 style="font-size:20px">Esta hoja no está disponible</h1><p>El enlace no existe o dejó de estar habilitado.</p></body></html>'; exit; }
+    echo str_replace('%NONCE%', $n, $html); exit;
 }

@@ -204,7 +204,7 @@ DX=$(A POST m/reportes/docx '{"archivo":"cert prueba","modelo":{"titulo":"Certif
 ver ".docx: nombre y tipo de Word" "$(printf '%s' "$DX" | js "(d['nombre'], d['tipo'].endswith('wordprocessingml.document'))")" "('cert_prueba.docx', True)"
 ver ".docx: paquete OOXML válido con el texto (escapado) y la tabla" "$(printf '%s' "$DX" | python3 -c "
 import sys,json,base64,io,zipfile,xml.dom.minidom as m; d=json.load(sys.stdin); z=zipfile.ZipFile(io.BytesIO(base64.b64decode(d['base64'])))
-[m.parseString(z.read(n)) for n in z.namelist()]; x=z.read('word/document.xml').decode(); print('[Content_Types].xml' in z.namelist(), 'Prueba &amp; &lt;xml&gt;' in x, x.count('<w:tbl>'))")" "True True 2"
+[m.parseString(z.read(n)) for n in z.namelist() if n.endswith(('.xml', '.rels'))]; x=z.read('word/document.xml').decode(); print('[Content_Types].xml' in z.namelist(), 'Prueba &amp; &lt;xml&gt;' in x, x.count('<w:tbl>'))")" "True True 2"
 for u in "$UE" "$UO"; do A PUT "usuarios/$u" '{"activo":0}' >/dev/null; done
 
 echo; echo "reportes: $OK bien, $MAL mal"; [[ $MAL -eq 0 ]]

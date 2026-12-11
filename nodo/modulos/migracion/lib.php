@@ -23,7 +23,7 @@ const DESTINOS = [
                     'servicio' => ['Servicio donde está', false], 'fabricante' => ['Marca', false], 'modelo' => ['Modelo', false], 'serie' => ['N.º de serie', false], 'estado' => ['Estado (baja = inactivo)', false], 'riesgo' => ['Criticidad o categoría de riesgo (NFPA 99)', false]]],
     'sistemas'  => ['nombre' => 'Sistemas de instalación (Device · Anexo B)', 'campos' => ['codigo' => ['Código de la instalación', true], 'nombre' => ['Nombre', false], 'tipo_codigo' => ['Clase de sistema PIM', true],
                     'servicio' => ['Servicio o lugar', false], 'estado' => ['Estado', false], 'riesgo' => ['Criticidad o categoría de riesgo (NFPA 99)', false]]],
-    'ordenes'   => ['nombre' => 'Órdenes de trabajo (Task)', 'campos' => ['numero' => ['Número de orden', true], 'alta' => ['Fecha de alta', true], 'estado' => ['Estado', true], 'servicio' => ['Servicio solicitante', false],
+    'ordenes'   => ['nombre' => 'Órdenes de trabajo (Task)', 'campos' => ['numero' => ['Número de orden', true], 'alta' => ['Fecha de alta', true], 'estado' => ['Estado', true], 'servicio' => ['Servicio solicitante', false], 'solicitante' => ['Nombre del solicitante', false],
                     'detalle' => ['Detalle del pedido', false], 'categoria' => ['Tipo de tarea o categoría', false], 'empresa' => ['Empresa o área asignada', false], 'tipo_mantenimiento' => ['Tipo de mantenimiento', false],
                     'prioridad' => ['Prioridad', false], 'inicio' => ['Fecha de inicio o atención', false], 'fin' => ['Fecha de fin', false], 'codigo' => ['Código de la orden en el sistema de origen', false],
                     'equipo' => ['Código del equipo (si es de equipamiento médico)', false], 'motivo' => ['Motivo, observación o anotación', false]]],
@@ -34,13 +34,17 @@ const DESTINOS = [
                     'parte' => ['Parte o componente', false], 'subparte' => ['Subcomponente', false], 'predictivo' => ['Predictivo', false], 'personal' => ['Personal', false], 'hoja_vida' => ['Hoja de vida', false],
                     'inspeccion' => ['Inspección', false], 'insumos' => ['Insumos', false], 'frecuencia' => ['Frecuencia (Diaria, Semanal, Quincenal, Mensual, Bimestral, Trimestral, Semestral, Anual)', false],
                     'proxima' => ['Próxima ejecución (marca el cronograma desde esa semana)', false], 'responsable' => ['Empresa responsable (código)', false]]],
+    // 1.4.0: las semanas marcadas del cronograma tal como estaban en el otro sistema (después de cargar las tareas)
+    'semanas_pmp' => ['nombre' => 'Plan preventivo por semanas: semanas marcadas del cronograma (módulo Preventivos)', 'campos' => ['activo' => ['Código del equipo o instalación', true],
+                    'preventivo' => ['Tarea preventiva', true], 'parte' => ['Parte o componente', false], 'subparte' => ['Subcomponente', false],
+                    'anio' => ['Año', true], 'semana' => ['Semana (1 = la del 1 de enero)', true], 'estado' => ['Estado (programada, hecha, no se hizo; «libre» o vacío no marca)', false]]],
     'planes'    => ['nombre' => 'Planes especiales por visita (módulo Preventivos)', 'campos' => ['activo' => ['Código del equipo o instalación', true], 'preventivo' => ['Tarea preventiva', true],
                     'componente' => ['Componente', false], 'subcomponente' => ['Subcomponente', false], 'frecuencia' => ['Frecuencia (Quincenal, Mensual… o días)', false],
                     'proxima' => ['Próxima ejecución', false], 'responsable' => ['Empresa responsable (código)', false]]],
 ];
 // nombres de columna habituales → campo (para proponer el mapa)
 const ALIAS = ['numero' => ['id', 'orden', 'nro', 'numero', 'n_orden', 'nro_orden', 'ot'], 'alta' => ['marca_temporal', 'fecha', 'fecha_alta', 'alta', 'creado', 'timestamp', 'fecha_inicio'], 'estado' => ['estado', 'status', 'situacion'],
-    'servicio' => ['servicio_solicitante', 'servicio', 'sector', 'area', 'ubicacion'], 'detalle' => ['detalle', 'descripcion', 'detalle_del_trabajo', 'pedido', 'tarea_a_realizar'], 'categoria' => ['tipo_tarea', 'tipo_de_tarea', 'categoria', 'rubro'],
+    'servicio' => ['servicio_solicitante', 'servicio', 'sector', 'area', 'ubicacion'], 'solicitante' => ['solicitante', 'solicitante_nombre', 'nombre_y_apellido_del_solicitante', 'napellido', 'pedido_por'], 'detalle' => ['detalle', 'descripcion', 'detalle_del_trabajo', 'pedido', 'tarea_a_realizar'], 'categoria' => ['tipo_tarea', 'tipo_de_tarea', 'categoria', 'rubro'],
     'empresa' => ['empresa', 'empresa_asignada', 'responsable', 'proveedor'], 'tipo_mantenimiento' => ['tipo_man', 'tipo_mantenimiento', 'tipo_mant', 'tipo-man'], 'prioridad' => ['prioridad', 'prioridad_auditor', 'urgencia'],
     'inicio' => ['fecha_atencion', 'fecha_proc', 'inicio', 'fecha_proceso'], 'fin' => ['fecha_fin', 'fin', 'fecha-fin', 'finalizado', 'fecha_cierre'], 'codigo' => ['codigo', 'cod', 'sigla'], 'equipo' => ['pma', 'equipo', 'codigo_equipo', 'cod_equipo'],
     'motivo' => ['observacion', 'observaciones', 'nota', 'anotacion', 'motivo', 'rfc'], 'nombre' => ['nombre', 'descripcion', 'denominacion', 'razon_social', 'servicio', 'equipo'], 'fabricante' => ['marca', 'fabricante'], 'modelo' => ['modelo'],
@@ -268,12 +272,12 @@ function fila_pim(string $destino, array $x, array $m, array $eq, array $cat, ar
 function cargar(array $o, string $destino, mixed $mapa, bool $simular, bool $crearFaltantes, array $u, array $cfg, array $op = []): array {
     @set_time_limit(900);
     [$cols, $rs] = leer_origen($o, $cfg); $m = mapa_valido($destino, $mapa, $cols);
-    if ($destino === 'planes' || $destino === 'tareas_pmp') {   // los guarda el módulo Preventivos (tiene que estar instalado)
+    if ($destino === 'planes' || $destino === 'tareas_pmp' || $destino === 'semanas_pmp') {   // los guarda el módulo Preventivos (tiene que estar instalado)
         \Nucleo\incluir('preventivos');
         $filas = array_map(function ($x) use ($m) { $f = ['_fila' => $x['_fila']]; foreach ($m as $campo => $col) $f[$campo] = $x[$col] ?? ''; return $f; }, $rs);
         $r = $destino === 'planes' ? \Modulos\Preventivos\importar_planes($filas, $simular, ($op['agrupar'] ?? true) !== false, !empty($op['habilitar']))
-            : \Modulos\Preventivos\importar_tareas($filas, $simular);
-        $res = ['destino' => $destino, 'simulada' => $simular, 'filas' => count($filas), 'cuenta' => $r['cuenta'] + ['cambio' => 0, 'propio' => 0], 'previos' => [], 'errores' => $r['errores'],
+            : ($destino === 'semanas_pmp' ? \Modulos\Preventivos\importar_semanas($filas, $simular) : \Modulos\Preventivos\importar_tareas($filas, $simular));
+        $res = ['destino' => $destino, 'simulada' => $simular, 'filas' => count($filas), 'cuenta' => $r['cuenta'] + ['cambio' => 0, 'propio' => 0, 'completado' => 0], 'previos' => [], 'errores' => $r['errores'],
                 'sin_equivalencia' => $r['sin_equivalencia'], 'mapa' => $m, ($destino === 'planes' ? 'planes' : 'pmp') => $r];
         q('INSERT INTO mig_corrida (creado, creado_por, origen, origen_detalle, destino, simulada, filas, resumen) VALUES (?,?,?,?,?,?,?,?)',
           [date('Y-m-d H:i:s'), (string) ($u['usuario'] ?? ''), (string) $o['tipo'], detalle_origen($o), $destino, (int) $simular, count($filas), json_encode($res, JSON_UNESCAPED_UNICODE)]);
@@ -283,17 +287,21 @@ function cargar(array $o, string $destino, mixed $mapa, bool $simular, bool $cre
     }
     $eq = indice_equivalencias(); $cat = catalogo_pim(); $sinEq = [];
     $filas = array_map(function ($x) use ($destino, $m, $eq, $cat, &$sinEq) { return fila_pim($destino, $x, $m, $eq, $cat, $sinEq); }, $rs);
-    $tot = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'error' => 0, 'sin_referencia' => 0]; $err = []; $previos = [];
-    $enviar = function (string $dest, array $l, bool $soloNuevos = false) use ($simular, $cfg, $crearFaltantes) { $c = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'error' => 0, 'sin_referencia' => 0]; $e = [];
-        foreach (array_chunk($l, max(50, min(1000, (int) $cfg['lote']))) as $parte) { $r = pim_admin(['accion' => 'lote', 'destino' => $dest, 'filas' => $parte, 'simular' => $simular, 'solo_nuevos' => $soloNuevos, 'asumir' => $crearFaltantes]);
-            foreach ($c as $k => $_) $c[$k] += (int) ($r['cuenta'][$k] ?? 0); $e = array_merge($e, $r['errores']); }
+    $tot = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'completado' => 0, 'error' => 0, 'sin_referencia' => 0]; $err = []; $previos = [];
+    $enviar = function (string $dest, array $l, bool $soloNuevos = false) use ($simular, $cfg, $crearFaltantes) { $c = ['nuevo' => 0, 'cambio' => 0, 'igual' => 0, 'propio' => 0, 'completado' => 0, 'error' => 0, 'sin_referencia' => 0]; $e = [];
+        // 1.8.1: si el Servidor PIM no contesta a tiempo un lote grande, se reintenta en dos mitades (la carga es idempotente: lo ya reflejado da «igual»)
+        $uno = function (array $parte) use (&$uno, &$c, &$e, $dest, $simular, $soloNuevos, $crearFaltantes) {
+            try { $r = pim_admin(['accion' => 'lote', 'destino' => $dest, 'filas' => $parte, 'simular' => $simular, 'solo_nuevos' => $soloNuevos, 'asumir' => $crearFaltantes]); }
+            catch (Fallo $x) { if (count($parte) < 100 || !str_contains($x->getMessage(), 'no respondió')) throw $x; $m = intdiv(count($parte), 2); $uno(array_slice($parte, 0, $m)); $uno(array_slice($parte, $m)); return; }
+            foreach ($c as $k => $_) $c[$k] += (int) ($r['cuenta'][$k] ?? 0); $e = array_merge($e, $r['errores']); };
+        foreach (array_chunk($l, max(50, min(1000, (int) $cfg['lote']))) as $parte) $uno($parte);
         return [$c, array_slice($e, 0, 100)]; };
     if ($destino === 'ordenes' && $crearFaltantes) {   // primero lo que las órdenes nombran: servicios y empresas
         $sv = []; $em = []; foreach ($filas as $f) { if (($f['servicio'] ?? '') !== '') $sv[norm($f['servicio'])] = ['nombre' => $f['servicio']]; if (($f['empresa'] ?? '') !== '') $em[trim($f['empresa'])] = ['codigo' => trim($f['empresa']), 'nombre' => trim($f['empresa'])]; }
         if ($sv) { [$c] = $enviar('servicios', array_values($sv), true); $previos['servicios'] = $c; }
         if ($em) { [$c] = $enviar('empresas', array_values($em), true); $previos['empresas'] = $c; }
     }
-    [$tot, $err] = $enviar($destino, $filas);
+    [$tot, $err] = $enviar($destino, $filas, !empty($op['solo_nuevos']));
     foreach ($sinEq as $k => $v) { arsort($v); $sinEq[$k] = array_slice($v, 0, 40, true); }
     $res = ['destino' => $destino, 'simulada' => $simular, 'filas' => count($filas), 'cuenta' => $tot, 'previos' => $previos, 'errores' => $err, 'sin_equivalencia' => $sinEq, 'mapa' => $m];
     q('INSERT INTO mig_corrida (creado, creado_por, origen, origen_detalle, destino, simulada, filas, resumen) VALUES (?,?,?,?,?,?,?,?)',

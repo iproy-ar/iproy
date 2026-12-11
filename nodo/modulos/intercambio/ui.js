@@ -10,7 +10,7 @@
   const num = (n) => Number(n || 0).toLocaleString('es-AR');
   const peso = (b) => { b = Number(b || 0); return b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',') + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
   const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  const CUENTA = [['nuevo', 'Nuevos'], ['cambio', 'Cambian'], ['igual', 'Iguales'], ['propio', 'Propios del nodo'], ['error', 'Con error'], ['sin_referencia', 'Sin referencia']];
+  const CUENTA = [['nuevo', 'Nuevos'], ['cambio', 'Cambian'], ['igual', 'Iguales'], ['propio', 'Propios del nodo'], ['completado', 'Completados (vacíos)'], ['error', 'Con error'], ['sin_referencia', 'Sin referencia']];
   const resumen = (c) => CUENTA.filter(([k]) => c && c[k]).map(([k, t]) => `${t}: <b>${num(c[k])}</b>`).join(' · ') || 'sin filas';
 
   Nucleo.configuracion({ id: 'intercambio', titulo: 'Intercambio', render: async (c) => {
