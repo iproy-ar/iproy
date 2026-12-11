@@ -38,7 +38,7 @@ El código anterior queda al lado del producto (`<carpeta>.codigo-anterior-<fech
 
 ## Instalar una versión que todavía no está publicada (pruebas)
 
-El instalador baja el código de la etiqueta `v1.8.0` de GitHub. Para instalar otra copia (por ejemplo, la rama en verificación), se le indica un ZIP o una carpeta con el código, sin cambiar nada más:
+El instalador baja el código de la etiqueta `v1.8.1` de GitHub. Para instalar otra copia (por ejemplo, la rama en verificación), se le indica un ZIP o una carpeta con el código, sin cambiar nada más:
 
 - Linux: `IPROY_INST_CODIGO=/ruta/al/codigo.zip bash instalar-iproy-linux.sh`
 - Windows: `set IPROY_INST_CODIGO=C:\ruta\al\codigo.zip` y después `Instalar-iProy.bat` (o un `.bat` que haga las dos cosas).
